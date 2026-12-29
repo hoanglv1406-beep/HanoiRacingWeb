@@ -1,6 +1,8 @@
 import RAPIER from "@dimforge/rapier3d-compat";
 import * as THREE from "three";
 import { beforeAll, describe, expect, it } from "vitest";
+import { loadSpec } from "../src/ui/tunePanel";
+import { stickCurve } from "../src/vehicle/driverInput";
 import { Drivetrain, torqueAt } from "../src/vehicle/drivetrain";
 import { SPORT_CAR, TUNE_GROUPS } from "../src/vehicle/sportCar";
 import { Pose, steerLimit, tireCurve } from "../src/vehicle/vehicle";
@@ -16,6 +18,18 @@ it("mọi thông số trong bảng F2 đều nằm trong khoảng kéo được"
     expect(SPORT_CAR[key], key).toBeGreaterThanOrEqual(min);
     expect(SPORT_CAR[key], key).toBeLessThanOrEqual(max);
   }
+});
+
+it("thông số đã lưu: nhận số hợp lệ, bỏ số vượt khoảng, dữ liệu hỏng thì về mặc định", () => {
+  expect(loadSpec('{"mass":1000,"rearGrip":99,"la":1}')).toEqual({ ...SPORT_CAR, mass: 1000 });
+  expect(loadSpec("{hỏng")).toEqual(SPORT_CAR);
+  expect(loadSpec(null)).toEqual(SPORT_CAR);
+});
+
+it("cần lái tay cầm: có vùng chết, hết cần là hết lái, đối xứng", () => {
+  expect(stickCurve(0.1)).toBe(0);
+  expect(stickCurve(1)).toBe(1);
+  expect(stickCurve(-0.6)).toBe(-stickCurve(0.6));
 });
 
 describe("động cơ và hộp số", () => {

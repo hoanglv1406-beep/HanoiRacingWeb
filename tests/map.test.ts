@@ -74,7 +74,9 @@ describe("mạng đường", () => {
     const roads = new RoadIndex(graph);
     const edge = graph.edges.find((e) => e.name === "Phố Tràng Tiền")!;
     const [x, , z] = edge.points[1]!;
-    expect(roads.nearest(x, z, 5, (e) => e.name !== "")).not.toBeNull();
+    const hit = roads.nearest(x, z, 5, (e) => e.name !== "")!;
+    expect(Math.hypot(hit.position[0] - x, hit.position[2] - z)).toBeCloseTo(hit.distance, 6);
+    expect(Math.hypot(...hit.direction)).toBeCloseTo(1, 6);
     expect(roads.nearest(-9, -14, 25)).toBeNull(); // giữa hồ
   });
 });

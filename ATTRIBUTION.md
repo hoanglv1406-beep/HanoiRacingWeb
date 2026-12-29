@@ -18,5 +18,9 @@ Dữ liệu dẫn xuất trong `data/geojson` và `public/map` theo ODbL 1.0: n�
 - Tháp Bút: gò cao 4 m theo [Nhân Dân](https://nhandan.vn/hoi-cac-nha-su-hoc-post514503.html); ngòi bút 0,9 m theo [Báo Lào Cai](https://baolaocai.vn/thap-but-dai-nghien-cong-trinh-kien-truc-van-hoa-doc-dao-tai-ho-guom-post380700.html); thân tháp từ OSM.
 - Nhà hát Lớn: cao 34 m theo [CafeLand](https://cafeland.vn/xu-huong/nha-hat-lon-ha-noi-cong-trinh-kien-truc-co-dien-phap-doc-dao-115618.html).
 
+## Mô hình 3D
+- **Xe thể thao** (`public/cars/sport.glb`): dựa trên [Car Concept](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept), © 2024 Darmstadt Graphics Group GmbH, tác giả Eric Chadwick, giấy phép [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Bản đó phát triển từ [Free Concept Car 004](https://sketchfab.com/3d-models/free-concept-car-004-public-domain-cc0-4cba124633eb494eadc3bb0c4660ad7e) của Unity Fan (CC0).
+  Đã sửa: gỡ logo Khronos và 3D Commerce ở biển số, lốp, vô lăng; giảm lưới từ 164 xuống 96 nghìn tam giác; gộp theo vật liệu; đổi kính, lốp; thay mặt đồng hồ. Dựng lại bằng `node scripts/build-car.mjs`.
+
 ## Phần mềm
-three.js (MIT), Rapier (Apache-2.0), meshoptimizer (MIT), glTF Transform (MIT).
+three.js (MIT), Rapier (Apache-2.0), meshoptimizer (MIT), glTF Transform (MIT), Basis Universal transcoder trong `public/basis` (Apache-2.0).

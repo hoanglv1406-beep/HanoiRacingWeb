@@ -2,12 +2,13 @@ import RAPIER from "@dimforge/rapier3d-compat";
 import { tileDistance, type TileInfo } from "./mapData";
 
 /** Nhóm va chạm: 16 bit cao là "mình thuộc nhóm nào", 16 bit thấp là "va với nhóm nào". */
-const GROUND = 1, SOLID = 2, CAR = 4;
+const GROUND = 1, SOLID = 2, CAR = 4, INVISIBLE = 8;
 const groups = (member: number, filter: number) => (member << 16) | filter;
 export const GROUND_GROUPS = groups(GROUND, CAR);
 export const SOLID_GROUPS = groups(SOLID, CAR);
-export const CAR_GROUPS = groups(CAR, GROUND | SOLID | CAR);
-/** Tia bánh xe chỉ dò mặt đất, tia camera dò cả nhà. */
+const INVISIBLE_GROUPS = groups(INVISIBLE, CAR);
+export const CAR_GROUPS = groups(CAR, GROUND | SOLID | CAR | INVISIBLE);
+/** Tia bánh xe chỉ dò mặt đất, tia camera chỉ dò nhà (tường vô hình thì nhìn xuyên qua). */
 export const WHEEL_RAY = groups(CAR, GROUND);
 export const CAMERA_RAY = groups(CAR, SOLID);
 
@@ -89,7 +90,7 @@ export class ColliderStreamer {
       const dx = bx! - ax!, dz = bz! - az!, half = Math.atan2(-dz, dx) / 2;
       add(ColliderDesc.cuboid(Math.hypot(dx, dz) / 2 + 0.1, (high! - low!) / 2, WALL_THICKNESS / 2)
         .setTranslation((ax! + bx!) / 2, (low! + high!) / 2, (az! + bz!) / 2)
-        .setRotation({ x: 0, y: Math.sin(half), z: 0, w: Math.cos(half) }), SOLID_GROUPS, 0.1);
+        .setRotation({ x: 0, y: Math.sin(half), z: 0, w: Math.cos(half) }), INVISIBLE_GROUPS, 0.1);
     });
     this.building = { file: tile.file, list, rest };
   }

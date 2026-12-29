@@ -8,6 +8,8 @@ const MOVE_KEYS: Record<string, [number, number, number]> = {
 /** Camera bay: WASD di chuyển, Q/E xuống/lên, chuột xoay (bấm để khóa chuột), lăn chuột đổi tốc độ, Shift bay nhanh. */
 export class FlyCamera {
   speed = 30;
+  /** Tắt khi đang lái xe: không khóa chuột, không đổi tốc độ. */
+  enabled = true;
   private yaw = 0;
   private pitch = 0;
   private readonly held = new Set<string>();
@@ -17,6 +19,7 @@ export class FlyCamera {
   constructor(private readonly camera: THREE.PerspectiveCamera, element: HTMLElement) {
     camera.rotation.order = "YXZ";
     element.addEventListener("click", () => {
+      if (!this.enabled) return;
       // Trình duyệt từ chối nếu vừa nhấn Esc xong bấm lại ngay; bấm lần nữa là được.
       Promise.resolve(element.requestPointerLock()).catch(() => undefined);
     });
@@ -27,6 +30,7 @@ export class FlyCamera {
     });
     element.addEventListener("wheel", (event) => {
       event.preventDefault();
+      if (!this.enabled) return;
       this.speed = THREE.MathUtils.clamp(this.speed * (event.deltaY < 0 ? 1.2 : 1 / 1.2), 3, 250);
     }, { passive: false });
     window.addEventListener("keydown", (event) => {
@@ -45,6 +49,12 @@ export class FlyCamera {
     this.pitch = THREE.MathUtils.clamp(Math.atan2(dy, Math.hypot(dx, dz)), -1.55, 1.55);
     this.velocity.set(0, 0, 0);
     this.camera.rotation.set(this.pitch, this.yaw, 0);
+  }
+
+  /** Bắt đầu bay từ đúng chỗ camera đang nhìn. */
+  takeOver(): void {
+    const forward = this.camera.getWorldDirection(new THREE.Vector3());
+    this.lookFrom(this.camera.position, forward.add(this.camera.position));
   }
 
   /** `floor` là cao độ thấp nhất camera được xuống. */

@@ -10,7 +10,8 @@ import { MeshoptEncoder, MeshoptSimplifier } from "meshoptimizer";
 const COMMIT = "7d4ba189827916452eeadc82d4b712dbc6280a6f";
 const SOURCE = `https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/${COMMIT}/Models/CarConcept/`;
 const RAW = "data/raw/car", OUT = "public/cars/sport.glb";
-const TEXTURES = ["Occlusion", "Powdercoat_N", "Hex_N", "Rib_N", "Dot_C", "Dot_N", "Tiretread_N"];
+// Dash_E chỉ giữ để bước dọn dẹp không xóa UV của mặt đồng hồ; game vẽ đồng hồ sống đè lên.
+const TEXTURES = ["Dash_E", "Occlusion", "Powdercoat_N", "Hex_N", "Rib_N", "Dot_C", "Dot_N", "Tiretread_N"];
 
 async function download(path) {
   const file = `${RAW}/${path.split("/").at(-1)}`;
@@ -58,7 +59,7 @@ for (const extension of root.listExtensionsUsed()) {
 const materials = Object.fromEntries(root.listMaterials().map((m) => [m.getName(), m]));
 materials[""].setName("Trim");
 for (const name of ["", "Hardware", "Mirror", "Brake", "Rim1", "Rim2"]) materials[name].setEmissiveFactor([0, 0, 0]); // ở đây từng là logo
-materials.Glass.setAlphaMode("BLEND").setBaseColorFactor([0.012, 0.018, 0.022, 0.38]).setRoughnessFactor(0.04);
+materials.Glass.setAlphaMode("BLEND").setBaseColorFactor([0.012, 0.018, 0.022, 0.24]).setRoughnessFactor(0.04);
 materials.Tireside.setBaseColorFactor([0.012, 0.012, 0.012, 1]).setRoughnessFactor(0.75);
 materials.Tiretread.setRoughnessFactor(0.85);
 materials.Mechanical.setBaseColorFactor([0.02, 0.02, 0.02, 1]).setMetallicFactor(0.3).setRoughnessFactor(0.8);
