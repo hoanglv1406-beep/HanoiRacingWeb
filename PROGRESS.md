@@ -1,14 +1,15 @@
 # TRẠNG THÁI
 
-Cập nhật: 2026-12-29
+Cập nhật: 2026-12-30
 
-**Đang ở:** GĐ1 đã được duyệt, làm thêm tuyến đua quanh hồ, đã gộp vào `main`, tag `gd1-done`. Chờ người dùng cho bắt đầu GĐ2 (xe).
+**Đang ở:** GĐ2 xong cả 3 xe, đã gộp vào `main`, tag `gd2-done`. Chờ người dùng duyệt để sang GĐ3.
 
 | Giai đoạn | Trạng thái |
 | --- | --- |
 | Khởi tạo | Xong |
 | GĐ1 Map khối Hồ Gươm | Xong, đã duyệt 2026-12-29 |
-| GĐ2 đến GĐ6 | Chưa bắt đầu |
+| GĐ2 Xe | Xong cả 3 xe, chờ duyệt |
+| GĐ3 đến GĐ6 | Chưa bắt đầu |
 
 ## Máy
 - i5-12450H (8 nhân, 12 luồng), RAM 7,7 GB dùng được, Intel UHD + RTX 4050 Laptop 6 GB, ổ C trống 210 GB.
@@ -16,6 +17,90 @@ Cập nhật: 2026-12-29
 - Thư viện bản đồ Python (pyproj, shapely, rasterio, scipy, overturemaps...) đều có bản cài sẵn cho Python 3.14; đã cài vào `.venv`, danh sách ở `tools/map/requirements.txt`.
 
 - Chrome đã chạy mặc định trên RTX 4050 (người dùng đã đổi trong Windows Settings).
+
+## Kết quả GĐ2: cả 3 xe
+Số đo mô phỏng lấy từ `npm test`, ghi ở `artifacts/gd2/xe-<id>.json`.
+
+| Tiêu chí | Thể thao | Sedan | SUV |
+| --- | --- | --- | --- |
+| 0-100 km/h, bãi phẳng | 4,15 giây | 7,85 giây | 8,37 giây |
+| 0-100 km/h, trong Chrome trên Đinh Tiên Hoàng | 4,06 giây | 7,80 giây | 8,29 giây |
+| Phanh 100-0, bãi phẳng | 34,1 m | 40,1 m | 45,0 m |
+| Tốc độ tối đa | 313 km/h | 223 km/h | 208 km/h |
+| Thân nghiêng khi hết lái ở 60 km/h | 1,6 độ | 4,6 độ | 7,4 độ |
+| Cua bán kính 25 m, lệch ra ngoài ở 40 / 55 / 80 km/h | 0,0 / 1,4 / 30,5 m | 0,0 / 3,7 / 36,5 m | 0,1 / 8,9 / 40,0 m |
+| Drift bằng phím, giữ được 20-40 độ rồi thoát ra | 10/10 | 0/10 (cố ý khó văng) | 0/10 (cố ý khó văng) |
+| Tường 15 / 45 / 90 độ ở 50 km/h, mất tốc độ | 8 / 59 / 80% | 9 / 53 / 88% | 9 / 46 / 85% |
+| Leo vỉa hè thẳng 20 / 50 / 80 km/h, còn lại | 17,9 / 47,1 / 75,8 | 17,7 / 47,1 / 75,8 | 18,3 / 48,5 / 78,1 |
+| Tự chạy 3 vòng (mô phỏng), không kẹt | 68,6 / 65,8 / 65,8 giây | 78,5 / 73,7 / 73,7 giây | 81,2 / 76,8 / 76,8 giây |
+| Lái phá 60 lượt khắp map | 0 lọt, 0 lật, 0 kẹt | 0 lọt, 0 lật, 0 kẹt | 0 lọt, 0 lật, 0 kẹt |
+
+### FPS, toàn màn hình 1920x1080, RTX 4050
+FPS trung bình / 1% thấp, đo bằng `node scripts/fps-test.mjs 12 <xe>`. Trang trống trên cùng máy: 144 / 130 đến 132, là mức trần.
+
+| Tình huống | Thể thao | Sedan | SUV |
+| --- | --- | --- | --- |
+| Chạy thường | 144 / 138 | 143 / 95 | 143 / 87 |
+| Drift nhiều khói | 144 / 109 | 143 / 75 | 143 / 78 |
+| Va chạm liên tục | 143 / 73 | 143 / 84 | 143 / 84 |
+
+1% thấp dao động nhiều giữa các lần đo vì chỉ tính trên khoảng 17 khung hình chậm nhất. Các lần đo khác trong ngày, sau khi tối ưu, thấp nhất là 69.
+
+Ba vòng quanh hồ trong Chrome, mỗi vòng một xe, đổi xe và camera khi đang chạy: 68,6 / 73,3 / 76,4 giây; 142,7 FPS, 1% thấp 75,6; 0 lần rơi, 0 khung hình rời đất, 0 lần kẹt; lệch tim đường tối đa 1,96 m; tối đa 128 draw call và 301 nghìn tam giác; RAM tab sau từng vòng 203, 157, 174 MB.
+
+Trước khi tối ưu, 1% thấp là 55 (drift) và 44 (va chạm). Nguyên nhân và cách sửa:
+- Số 34,7 của lần trước đo sai một phần: cửa sổ test to hơn màn hình nên Windows phải thu nhỏ ảnh. Nay cửa sổ vừa màn hình.
+- Tải thừa lên GPU mỗi khung hình: ma trận bánh xe, đồng hồ trong xe, toàn bộ mảng hạt khói. Nay chỉ tải phần thay đổi.
+- Dựng va chạm mặt đất của cả ô một lần mất 20 đến 28 ms. Nay chia 36 mảnh, dựng dần; test chạy 310 km/h vẫn luôn kịp.
+- Lần đầu đổi xe đứng hình 0,92 giây vì lúc đó mới tải và biên dịch. Nay chuẩn bị sẵn cả 3 xe lúc mở game.
+
+### Lần kẹt trong 60 lượt
+Lượt 47, Phố Vọng Hà (x 426,6, z -455,5). Xe nằm ngang giữa hai dãy nhà cách nhau khoảng 6 m, tiến hay lùi đều chạm tường. Đây là lòng đường thật chứ không phải khe giữa nhà, nên không chặn lại. Đã sửa: tì tường mà gần đứng yên quá 0,35 giây thì xe tự xoay dọc theo tường (`Vehicle.unstick`). Test phố hẹp: cả 3 xe tự thoát trong 1,4 đến 3 giây.
+
+### Sedan và SUV
+- Dùng chung `Vehicle`, lốp, va chạm, hiệu ứng. Khác nhau ở `src/vehicle/sedan.ts`, `suv.ts` và model. `cars.ts` là danh sách xe, thêm xe mới ở đó.
+- Model từ "Generic passenger car pack" của Comrade1280, CC BY 4.0, đã ghi `ATTRIBUTION.md` và Credits. Dựng lại bằng `scripts/build-pack-cars.mjs`. Texture là WebP 512 chứ không phải KTX2 vì máy chưa có công cụ nén; hai file 0,19 và 0,17 MB.
+- Phím V (hoặc RB trên tay cầm) đổi xe tạm thời. Bảng F2 lưu riêng cho từng xe.
+- Bộ thông số F2: lúc kiểm tra, Chrome ở `localhost:5173` chưa có bộ nào được lưu, nên giữ mặc định.
+
+### Còn lại của GĐ2
+- Lần đầu đổi sang sedan trong mỗi phiên còn khựng 0,1 đến 0,2 giây, chưa rõ nguyên nhân. SUV và các lần sau thì không.
+- Model sedan và SUV đơn giản hơn xe thể thao (6 đến 7 nghìn tam giác), nhìn gần sẽ thấy.
+- Tay cầm thật và rung tay cầm chưa thử. Tắt trợ lái drift thì xe rất dễ quay vòng.
+
+## Lịch sử: xe thể thao bản 2
+Sửa theo góp ý lái thử của người dùng: xe bám quá không drift được, va chạm không có phản ứng.
+
+### Nguyên nhân đã đo
+- Bám quá: bánh sau chỉ dùng 41 đến 68% góc trượt đỉnh khi giữ hết lái ở 40 đến 130 km/h, nên đuôi không bao giờ mất bám. Phanh tay còn giữ 55% bám ngang và hồi lại tức thì.
+- Va chạm: không bị xuyên (lún 0 cm), nhưng độ nảy gần bằng 0 và không có hiệu ứng. Ở vỉa hè, tia dò bánh xe nhảy thẳng lên mặt trên nên 20 hay 80 km/h xóc gần như nhau, camera lại gắn cứng theo thân xe nên không thấy.
+- Tường nhấp nháy: OSM có hai đa giác nhà gần trùng nhau ở Bưu điện Hà Nội, 194 m tường trùng mặt.
+
+### Trước và sau
+| Tiêu chí | Trước | Sau |
+| --- | --- | --- |
+| 0-100 km/h, trên Đinh Tiên Hoàng | 4,11 giây | 4,07 giây |
+| Phanh 100-0, trên Đinh Tiên Hoàng | 33,6 m | 33,2 m |
+| Tốc độ tối đa, bãi phẳng | 313 km/h | 313 km/h |
+| Drift bằng phím: nhấp Space 0,3 giây ở 50 km/h | 4 độ, 0 giây trong khoảng 20-40 độ | 34 độ, giữ hơn 4 giây |
+| Drift 20-40 độ ít nhất 2 giây rồi thoát ra thẳng | không đo | 10/10 lần; 39/40 lần khi đổi ngẫu nhiên tốc độ, nhịp Space, phản xạ |
+| Đâm tường 90 độ, 50 km/h | còn 0, bật ra 1 km/h | mất 80%, bật ra 10 km/h |
+| Đâm tường 45 độ, 50 km/h | mất 44% | mất 59%, bật ra 9 km/h |
+| Quẹt tường 15 độ, 50 km/h | mất 8% | mất 8%, trượt dọc tường |
+| Leo vỉa hè thẳng 20 / 50 / 80 km/h, vận tốc nảy | 0,47 / 0,49 / 0,63 m/s | 0,59 / 0,80 / 1,86 m/s |
+| Leo vỉa hè chéo 20 / 50 / 80 km/h, lắc ngang | 2,4 / 2,4 / 2,3 độ | 2,6 / 5,3 / 10,1 độ |
+| Leo vỉa hè thẳng 20 / 50 / 80 km/h, tốc độ còn lại | mất dưới 3 km/h | 18 / 47 / 76 km/h |
+| Tường trùng mặt trong 60 m quanh tuyến đua | 9 cặp, 194 m | 0 |
+| Xe chiếm bề ngang màn hình, camera sau | khoảng 30% | 22 đến 23% |
+
+Cùng một cua bán kính 25 m: vào 40 km/h bám đúng đường (lệch 0 m, lốp trượt 2,4 độ), 55 km/h hơi trượt (lệch 1,4 m, 12,6 độ), 80 km/h trượt ra ngoài 30 m.
+
+### Mã nguồn xe
+- `src/vehicle/sportCar.ts`, `sedan.ts`, `suv.ts`: toàn bộ thông số từng xe, kiểu dữ liệu ở `carSpec.ts`. Bảng F2 sửa trực tiếp, bấm "Lưu" thì nhớ trong localStorage; bấm "Chép" rồi dán vào file để giữ vĩnh viễn.
+- `vehicle.ts`: Rapier chỉ dò tia bánh xe và tính giảm xóc (đã đặt ma sát của nó bằng 0); lực lốp tự tính theo từng bánh, đường cong bám ở `tires.ts`. Cú va được ghi vào `events`, `view/effects.ts`, `view/carAudio.ts`, `view/driveCamera.ts` đọc để làm hiệu ứng.
+- `src/world/colliders.ts` và `tools/map/colliders.py`: mặt đường, vỉa hè, cầu lấy từ mesh GLB; nhà là 9.549 khối lồi; tường vô hình quanh hồ, sông, ao và mép map. Nạp ô trong 150 m, bỏ ô ngoài 200 m, dựng dần từng ít một mỗi bước.
+- `autopilot.ts`: tự lái theo `race_loop.json`, dùng lại cho AI ở GĐ3.
+- `scripts/build-car.mjs`: dựng mô hình xe từ bản gốc CC BY 4.0, gỡ logo.
 
 ## Kết quả GĐ1
 Đo trên chính các GLB mà game tải, bằng `npm run map` (khoảng 40 giây) và `node scripts/shots.mjs` (khoảng 40 giây).
@@ -66,12 +151,12 @@ Khoảng trống bằng 30 m nghĩa là tia đo chạy vào phố bên, không p
 Đã sửa nhờ phép đo này: Lê Thái Tổ bị nới thành 9 m trong khi OSM vẽ 6,5 đến 8 m; vỉa hè Hàng Khay bị khoét 1,7 m; mép răng cưa gần Cầu Gỗ; 4 "nhà" do máy nhận diện nằm giữa lòng đường. Ảnh ở tầm mắt người lái: `node scripts/loop-shots.mjs`.
 
 ## Ghi chú kỹ thuật
-- Pipeline: `tools/map/fetch.py` tải, `build.py` dựng, `scripts/compress-map.mjs` nén, `scripts/decode-map.mjs` giải nén, `verify.py` kiểm tra, `race_loop.py` lập và đo tuyến đua, `markings.py` vẽ vạch theo cả tuyến phố, `overlay.py` chồng lớp. `data/raw` và `data/build` không đưa vào git, tạo lại bằng `npm run map`.
+- Pipeline: `tools/map/fetch.py` tải, `build.py` dựng, `scripts/compress-map.mjs` nén, `scripts/decode-map.mjs` giải nén, `verify.py` kiểm tra, `race_loop.py` lập và đo tuyến đua, `markings.py` vẽ vạch theo cả tuyến phố, `overlay.py` chồng lớp, `flicker.py` tìm tường nhà trùng mặt. `data/raw` và `data/build` không đưa vào git, tạo lại bằng `npm run map`.
 - Mọi lớp mặt đất cắt chung một lưới tọa độ 1/128 m nên các ô khít nhau. Đừng lượng tử hóa lại GLB, sẽ hở mép.
 - `public/map/roads.json` là đồ thị đường cho GĐ2 và GĐ3 (AI, minimap, tên phố). Vài đường chạy tiếp ra ngoài phạm vi map.
 - `powerPreference: "high-performance"` trong code không đủ để Chrome/Edge trên máy này chọn card rời, phải đặt trong Windows.
 
 ## Còn tồn đọng
 - Thiếu đê sông Hồng, chiều cao nhà là ước lượng: xem `DATA_GAPS.md`.
-- Vài nhà Google/Microsoft chồng nhẹ lên nhà OSM nên tường nhấp nháy khi nhìn gần. Xử lý khi làm mặt tiền ở GĐ4.
-- Chưa có va chạm vật lý với map: thuộc GĐ2.
+- Xe chưa có bóng đổ thật (đang dùng bóng mờ dưới gầm), biển số để trống, ảnh phản chiếu trên sơn là cảnh giả lập: làm ở GĐ4.
+- Âm thanh mới có tiếng va và lốp rít tạm thời, chưa có tiếng máy: GĐ5.

@@ -16,6 +16,8 @@ export interface RoadEdge {
   width: number; speed: number; bridge: boolean; from: number; to: number;
   points: [number, number, number][];
 }
+/** Điểm trên tim đường gần nhất và hướng của đường tại đó (x, z đã chuẩn hóa, theo thứ tự điểm của cạnh). */
+export interface RoadHit { edge: RoadEdge; distance: number; position: [number, number, number]; direction: [number, number] }
 export interface RoadGraph { nodes: [number, number][]; edges: RoadEdge[] }
 
 const clamp = (value: number, low: number, high: number) => Math.min(Math.max(value, low), high);
@@ -66,9 +68,9 @@ export class RoadIndex {
   }
 
   /** Đường gần nhất trong bán kính (tối đa 50 m). `accept` để lọc, ví dụ chỉ lấy đường có tên. */
-  nearest(x: number, z: number, radius: number, accept: (edge: RoadEdge) => boolean = () => true): { edge: RoadEdge; distance: number } | null {
+  nearest(x: number, z: number, radius: number, accept: (edge: RoadEdge) => boolean = () => true): RoadHit | null {
     const C = RoadIndex.CELL, cx = Math.floor(x / C), cz = Math.floor(z / C);
-    let best: { edge: RoadEdge; distance: number } | null = null;
+    let best: { edge: RoadEdge; distance: number; k: number; t: number } | null = null;
     for (let i = cx - 1; i <= cx + 1; i += 1) {
       for (let j = cz - 1; j <= cz + 1; j += 1) {
         for (const { edge, i: k } of this.cells.get(`${i},${j}`) ?? []) {
@@ -77,10 +79,13 @@ export class RoadIndex {
           const dx = bx - ax, dz = bz - az;
           const t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1);
           const distance = Math.hypot(ax + dx * t - x, az + dz * t - z);
-          if (distance <= radius && (!best || distance < best.distance)) best = { edge, distance };
+          if (distance <= radius && (!best || distance < best.distance)) best = { edge, distance, k, t };
         }
       }
     }
-    return best;
+    if (!best) return null;
+    const { edge, distance, k, t } = best, a = edge.points[k]!, b = edge.points[k + 1]!;
+    const dx = b[0] - a[0], dz = b[2] - a[2], length = Math.hypot(dx, dz) || 1;
+    return { edge, distance, position: [a[0] + dx * t, a[1] + (b[1] - a[1]) * t, a[2] + dz * t], direction: [dx / length, dz / length] };
   }
 }

@@ -34,6 +34,7 @@ try {
     report.shots[name] = await page.evaluate(() => window.__view.stats());
     await page.screenshot({ path: `${OUT}/${name}.png` });
   };
+  await page.keyboard.press("Digit0"); // game mở ra ở chế độ lái xe
   await shot("toan-canh");
   for (const [key, name] of [["1", "thap-rua"], ["2", "the-huc"], ["3", "ngoc-son"], ["4", "thap-but"], ["5", "nha-hat-lon"], ["6", "trang-tien-plaza"]]) {
     await page.keyboard.press(`Digit${key}`);

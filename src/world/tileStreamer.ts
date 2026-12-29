@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { GROUND_MESHES, type GroundMesh } from "./colliders";
 import { type Manifest, tileDistance } from "./mapData";
 
 const LOAD_RADIUS = 700;
@@ -41,6 +42,24 @@ export class TileStreamer {
 
   get count(): number {
     return this.loaded.size;
+  }
+
+  /** Tam giác mặt đất của một ô để làm va chạm, null nếu ô chưa tải xong. */
+  ground(file: string): GroundMesh | null {
+    const tile = this.loaded.get(file);
+    if (!tile) return null;
+    const meshes: THREE.Mesh<THREE.BufferGeometry>[] = [];
+    tile.traverse((node) => { if (node instanceof THREE.Mesh && GROUND_MESHES.has(node.name)) meshes.push(node); });
+    const vertices = new Float32Array(meshes.reduce((sum, { geometry }) => sum + geometry.getAttribute("position").count * 3, 0));
+    const indices = new Uint32Array(meshes.reduce((sum, { geometry }) => sum + geometry.index!.count, 0));
+    const point = new THREE.Vector3();
+    let v = 0, k = 0;
+    for (const { geometry, matrixWorld } of meshes) {
+      const position = geometry.getAttribute("position"), base = v / 3;
+      for (let i = 0; i < position.count; i += 1, v += 3) point.fromBufferAttribute(position, i).applyMatrix4(matrixWorld).toArray(vertices, v);
+      for (let i = 0; i < geometry.index!.count; i += 1, k += 1) indices[k] = base + geometry.index!.getX(i);
+    }
+    return { vertices, indices };
   }
 
   update(x: number, z: number, extra = 0): void {
