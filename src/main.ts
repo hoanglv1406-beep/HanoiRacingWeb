@@ -107,12 +107,12 @@ async function start(status: HTMLElement, place: HTMLElement, help: HTMLElement)
 
   const loadView = (model: CarModel, spec = model.spec) => CarView.load(`${import.meta.env.BASE_URL}cars/${model.file}`, `${import.meta.env.BASE_URL}basis/`, renderer, spec);
   let model = CARS[0]!;
-  const [manifest, graph, loop, solids, firstView] = await Promise.all([
+  const [manifest, graph, loop, solids, garage] = await Promise.all([
     getJson<Manifest>("manifest.json"), getJson<RoadGraph>("roads.json"), getJson<RaceLoop>("race_loop.json"), getJson<ColliderFile>("colliders.json"),
-    loadView(model), RAPIER.init(),
+    Promise.all(CARS.map(async (car) => [car.id, await loadView(car)] as const)), RAPIER.init(),
   ]);
-  let view = firstView;
-  const views3d = new Map([[model.id, view]]);
+  const views3d = new Map(garage);
+  let view = views3d.get(model.id)!;
   const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
   world.timestep = STEP;
   const roads = new RoadIndex(graph);
@@ -127,12 +127,19 @@ async function start(status: HTMLElement, place: HTMLElement, help: HTMLElement)
 
   const tiles = new TileStreamer(manifest, BASE);
   const centerlines = createCenterlines(graph);
-  scene.add(tiles.group, centerlines, view.root, view.shadow);
+  scene.add(tiles.group, centerlines);
+  for (const each of views3d.values()) scene.add(each.root, each.shadow);
   await tiles.loadLandmarks();
 
   const camera = new THREE.PerspectiveCamera(60, 1, 0.3, 4000);
   const plan = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 2000);
   plan.rotation.set(-Math.PI / 2, 0, 0);
+  // Vẽ thử cả ba xe một lần để biên dịch và tải ảnh lên GPU ngay từ đầu. Để tới lúc bấm V mới làm thì hình đứng gần 1 giây.
+  camera.position.set(12, 6, 12); camera.lookAt(0, 0, 0);
+  for (const each of views3d.values()) each.visible = true;
+  await renderer.compileAsync(scene, camera);
+  renderer.render(scene, camera);
+  for (const each of views3d.values()) each.visible = each === view;
   let planHalf = 0;
   const fly = new FlyCamera(camera, renderer.domElement);
   const ground = (x: number, z: number) => groundHeight(manifest, x, z);
@@ -180,27 +187,21 @@ async function start(status: HTMLElement, place: HTMLElement, help: HTMLElement)
     car.place({ x: px, y: py, z: pz }, Math.atan2(dx, dz));
     chase.snap(); view.snap(); effects.lift(); onGround = false;
   };
-  let switching = false;
-  /** Đổi xe tại chỗ, giữ nguyên vị trí, hướng và tốc độ. Mô hình tải lần đầu rồi giữ lại. */
-  const switchCar = async (next: CarModel) => {
-    if (switching || next === model) return;
-    switching = true;
-    try {
-      const nextView = views3d.get(next.id) ?? await loadView(next);
-      if (!views3d.has(next.id)) { views3d.set(next.id, nextView); scene.add(nextView.root, nextView.shadow); }
-      const { heading, current: { position: { x, y, z } } } = car, { x: vx, z: vz } = car.body.linvel(), { s: at, travelled } = pilot;
-      view.visible = false; nextView.visible = true;
-      car.dispose();
-      model = next; view = nextView; spec = TunePanel.storedSpec(next);
-      car = new Vehicle(world, spec); contactPoints = car.wheels.map((wheel) => wheel.point);
-      car.place({ x, y: Math.max(y, ground(x, z) - 1), z }, heading);
-      car.body.setLinvel({ x: vx, y: 0, z: vz }, true);
-      pilot = new Autopilot(loop, pilotFor(spec)); pilot.s = at; pilot.travelled = travelled;
-      panel.use(next, spec); chase.snap(); view.snap(); effects.lift();
-      hud.say(`Xe: ${next.spec.name}`);
-    } catch (error) {
-      hud.say("Không tải được xe này"); console.error(error);
-    } finally { switching = false; }
+  /** Đổi xe tại chỗ, giữ nguyên vị trí, hướng và tốc độ. Cả ba mô hình đã tải sẵn từ lúc mở game. */
+  const switchCar = (next: CarModel) => {
+    if (next === model) return;
+    const nextView = views3d.get(next.id)!, grounded = car.wheels.map((wheel) => wheel.contact);
+    const { heading, current: { position: { x, y, z } } } = car, { x: vx, z: vz } = car.body.linvel(), { s: at, travelled } = pilot;
+    view.visible = false; nextView.visible = true;
+    car.dispose();
+    model = next; view = nextView; spec = TunePanel.storedSpec(next);
+    car = new Vehicle(world, spec); contactPoints = car.wheels.map((wheel) => wheel.point);
+    car.place({ x, y: Math.max(y, ground(x, z) - 1), z }, heading);
+    car.body.setLinvel({ x: vx, y: 0, z: vz }, true);
+    car.wheels.forEach((wheel, i) => { wheel.contact = grounded[i]!; });
+    pilot = new Autopilot(loop, pilotFor(spec)); pilot.s = at; pilot.travelled = travelled;
+    panel.use(next, spec); chase.snap(); view.snap(); effects.lift();
+    hud.say(`Xe: ${next.spec.name}`);
   };
   const setPiloting = (on: boolean) => {
     piloting = on;
@@ -225,7 +226,7 @@ async function start(status: HTMLElement, place: HTMLElement, help: HTMLElement)
   const input = new DriverInput((action) => {
     if (action === "mode") { setDriving(!driving); hud.say(driving ? "Lái xe" : "Camera bay"); }
     else if (action === "reset") { resetCar(); hud.say("Đã đặt xe lại giữa đường"); }
-    else if (action === "car") void switchCar(CARS[(CARS.indexOf(model) + 1) % CARS.length]!);
+    else if (action === "car") switchCar(CARS[(CARS.indexOf(model) + 1) % CARS.length]!);
     else if (driving) hud.say(`Camera: ${chase.next()}`);
   });
   const panel = new TunePanel(document.body, model, spec, () => car.applySpec(), [
@@ -277,7 +278,7 @@ async function start(status: HTMLElement, place: HTMLElement, help: HTMLElement)
     ready: () => onGround && tiles.idle,
     autopilot: setPiloting,
     camera: (mode) => { chase.mode = mode; chase.snap(); },
-    car: async (id) => { const next = CARS.find((c) => c.id === id); if (!next) throw new Error(`Không có xe "${id}"`); await switchCar(next); },
+    car: async (id) => { const next = CARS.find((c) => c.id === id); if (!next) throw new Error(`Không có xe "${id}"`); switchCar(next); },
     effects: (on) => { effects.group.visible = on; },
     placeOnLoop,
     state: () => {
