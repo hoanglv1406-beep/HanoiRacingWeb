@@ -5,7 +5,8 @@ Chỉ Claude Code làm. Kế hoạch ở `PLAN.md`, trạng thái ở `PROGRESS.
 
 ## Cách làm việc
 - Mỗi lần 1 giai đoạn, chia việc nhỏ. Mỗi việc: làm, test, chạy thử, xem lỗi console, đọc lại diff, commit, cập nhật `PROGRESS.md`.
-- Hết giai đoạn thì báo cáo rồi dừng, chờ người dùng duyệt.
+- Hết giai đoạn thì gộp vào `main`, gắn tag `gdN-done`, tự đẩy `main` và các tag lên GitHub (`git push origin main --tags`), báo cáo rồi dừng, chờ người dùng duyệt.
+- Repo GitHub luôn để PRIVATE. Trước khi đẩy phải kiểm tra: không có mật khẩu, token, file rác, file trên 100 MB; dữ liệu gốc tải lại được thì để ngoài git. Không force push.
 - Không báo "xong" khi chưa chạy thử. Sửa 2 lần vẫn lỗi thì dừng, nêu nguyên nhân và hướng xử lý.
 - Trả lời bằng tiếng Việt, dễ hiểu.
 - Dùng skill `threejs-game` và `free-3d-models` của mint-threejs khi phù hợp.

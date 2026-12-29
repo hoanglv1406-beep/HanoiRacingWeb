@@ -9,3 +9,8 @@ artifacts/
 data/raw/
 # Bản dựng trung gian của map
 data/build/
+# Bí mật và cấu hình riêng của máy
+.env*
+*.pem
+*.key
+.claude/settings.local.json
