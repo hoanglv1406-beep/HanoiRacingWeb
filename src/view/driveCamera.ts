@@ -69,14 +69,16 @@ export class DriveCamera {
   private chase(ease: (rate: number) => number, view: CarView, car: Vehicle, world: RAPIER.World, fast: number): void {
     const { camera, target, back } = this;
     this.forward.set(0, 0, 1).applyQuaternion(view.root.quaternion);
-    // Khi drift, camera nhìn lệch về hướng xe đang chạy.
-    const wanted = Math.atan2(this.forward.x, this.forward.z) + car.slipAngle * 0.55;
-    this.yaw += Math.atan2(Math.sin(wanted - this.yaw), Math.cos(wanted - this.yaw)) * ease(7);
+    // Khi drift, camera nhìn theo hướng xe đang trôi và theo trễ hơn, nên thấy rõ đuôi xe văng ra.
+    const drift = THREE.MathUtils.smoothstep(Math.abs(car.slipAngle), 0.12, 0.5);
+    const wanted = Math.atan2(this.forward.x, this.forward.z) + car.slipAngle * (0.55 + 0.2 * drift);
+    this.yaw += Math.atan2(Math.sin(wanted - this.yaw), Math.cos(wanted - this.yaw)) * ease(7 - 3.5 * drift);
     target.copy(view.root.position);
     this.height += (target.y - this.height) * ease(5);
-    target.y = this.height + 1.15;
-    back.set(-Math.sin(this.yaw), 0.17, -Math.cos(this.yaw)).normalize();
-    const distance = 5.3 + fast * 1.1;
+    target.y = this.height + 1.05;
+    back.set(-Math.sin(this.yaw), 0.27, -Math.cos(this.yaw)).normalize();
+    // Càng nhanh góc nhìn càng mở (update), nên nhích lại gần một chút để xe vẫn chiếm 20-25% bề ngang.
+    const distance = 6.4 - fast * 0.9;
     // Nhà chắn thì kéo camera lại gần ngay, hết chắn thì lùi ra từ từ.
     Object.assign(this.ray.origin, { x: target.x, y: target.y, z: target.z });
     Object.assign(this.ray.dir, { x: back.x, y: back.y, z: back.z });

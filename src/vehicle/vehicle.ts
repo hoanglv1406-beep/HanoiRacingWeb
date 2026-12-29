@@ -152,6 +152,7 @@ export class Vehicle {
     this.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
     this.steer = 0; this.handbrakeHold = 0;
     this.drivetrain.reset();
+    for (const wheel of this.wheels) wheel.point.set(at.x, at.y, at.z);
     this.wheels.forEach((wheel, i) => { wheel.length = this.restLength[i]!; wheel.load = this.spec.mass * GRAVITY / 4; wheel.contact = false; wheel.scrub = 0; });
     this.free.set(0, 0, 0); this.events.length = 0;
     this.capture();

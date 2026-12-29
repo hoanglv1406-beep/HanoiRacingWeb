@@ -52,8 +52,8 @@ export interface DriveState {
   colliderTiles: number; colliders: number; stepMs: number; falls: number;
   /** Số cú va đã ghi nhận, số hạt đang bay và số ô vệt lốp đang vẽ. */
   hits: number; particles: number; skids: number;
-  /** Vị trí camera. */
-  eye: Point;
+  /** Vị trí camera, phần bề ngang màn hình mà xe chiếm (0..1). */
+  eye: Point; width: number;
 }
 
 const SKY = "#b9cad6";
@@ -115,7 +115,7 @@ async function start(status: HTMLElement, place: HTMLElement, help: HTMLElement)
 
   const tiles = new TileStreamer(manifest, BASE);
   const centerlines = createCenterlines(graph);
-  scene.add(tiles.group, centerlines, view.root);
+  scene.add(tiles.group, centerlines, view.root, view.shadow);
   await tiles.loadLandmarks();
 
   const camera = new THREE.PerspectiveCamera(60, 1, 0.3, 4000);
@@ -133,7 +133,7 @@ async function start(status: HTMLElement, place: HTMLElement, help: HTMLElement)
   });
   // ---- xe
   const spec = TunePanel.storedSpec();
-  const car = new Vehicle(world, spec);
+  const car = new Vehicle(world, spec), contactPoints = car.wheels.map((wheel) => wheel.point);
   const colliders = new ColliderStreamer(world, manifest.tiles, manifest.tileSize, solids, (file) => tiles.ground(file));
   const hud = new Hud(document.body);
   const effects = new CarEffects(), audio = new CarAudio();
@@ -141,13 +141,19 @@ async function start(status: HTMLElement, place: HTMLElement, help: HTMLElement)
   const chase = new DriveCamera(camera), pose = new Pose(), pilot = new Autopilot(loop);
   let driving = true, piloting = false, onGround = false, stepMs = 0, falls = 0, hits = 0;
 
+  const corner = new THREE.Vector3();
+  const screenWidth = () => {
+    let left = 1, right = -1;
+    for (const x of [-1, 1]) for (const y of [0.3, 0.9]) for (const z of [-2, 2.1]) { corner.set(x, y, z).applyMatrix4(view.root.matrixWorld).project(camera); left = Math.min(left, corner.x); right = Math.max(right, corner.x); }
+    return (right - left) / 2;
+  };
   const placeOnLoop = (s: number, turn = 0, kmh = 0) => {
     const at = (i: number) => loop.points[((i % loop.length) + loop.length) % loop.length]!;
     const [x, y, z] = at(s), [nx, , nz] = at(s + 3);
     const heading = Math.atan2(nx - x, nz - z) + turn, v = kmh / 3.6;
     car.place({ x, y, z }, heading);
     if (v) car.body.setLinvel({ x: Math.sin(heading) * v, y: 0, z: Math.cos(heading) * v }, true);
-    pilot.start(x, z); chase.snap(); effects.lift(); onGround = false;
+    pilot.start(x, z); chase.snap(); view.snap(); effects.lift(); onGround = false;
   };
   /** Đặt xe về giữa con đường gần nhất, theo chiều được phép chạy. */
   const resetCar = () => {
@@ -158,7 +164,7 @@ async function start(status: HTMLElement, place: HTMLElement, help: HTMLElement)
     if (!hit.edge.oneway && dx * Math.sin(heading) + dz * Math.cos(heading) < 0) { dx = -dx; dz = -dz; }
     const [px, py, pz] = hit.position;
     car.place({ x: px, y: py, z: pz }, Math.atan2(dx, dz));
-    chase.snap(); effects.lift(); onGround = false;
+    chase.snap(); view.snap(); effects.lift(); onGround = false;
   };
   const setPiloting = (on: boolean) => {
     piloting = on;
@@ -240,7 +246,7 @@ async function start(status: HTMLElement, place: HTMLElement, help: HTMLElement)
         driving, kmh: car.kmh, rpm: car.drivetrain.rpm, gear: car.drivetrain.label, slip: car.slipAngle, camera: chase.mode,
         position: [x, y, z], shown: view.root.position.toArray(), heading: car.heading, vertical: car.body.linvel().y, airborne: car.wheels.every((wheel) => !wheel.contact),
         travelled: pilot.travelled, loopS: pilot.s, offset: pilot.offset, loopHeight: loop.points[pilot.s]![1],
-        colliderTiles: colliders.count, colliders: colliders.colliders, stepMs, falls, hits, ...effects.stats, eye: camera.position.toArray(),
+        colliderTiles: colliders.count, colliders: colliders.colliders, stepMs, falls, hits, ...effects.stats, eye: camera.position.toArray(), width: screenWidth(),
       };
     },
   };
@@ -284,7 +290,7 @@ async function start(status: HTMLElement, place: HTMLElement, help: HTMLElement)
     hits += car.events.length; car.events.length = 0;
     effects.update(dt, car, window.innerHeight * renderer.getPixelRatio() / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))));
     audio.update(dt, car, driving);
-    view.update(pose, spec, car.restLength, { braking: car.braking, kmh: car.kmh, rpm: car.drivetrain.rpm, gear: car.drivetrain.label });
+    view.update(dt, contactPoints, pose, spec, car.restLength, { braking: car.braking, kmh: car.kmh, rpm: car.drivetrain.rpm, gear: car.drivetrain.label });
     if (driving) { chase.update(dt, view, car, world); hud.update(car.kmh, car.drivetrain.label, car.drivetrain.rpm, spec.redline); }
     else if (!planHalf) fly.update(dt, (x, z) => ground(x, z) + 1.2);
     sinceStream += dt; sinceHud += dt; hudFrames += 1;
@@ -305,6 +311,12 @@ async function start(status: HTMLElement, place: HTMLElement, help: HTMLElement)
   status.dataset.gpu = gpu.vendor;
   console.info(`[GPU] ${gpu.renderer} (${gpu.vendor})`);
 }
+
+document.querySelector<HTMLButtonElement>("#credit")!.addEventListener("click", ({ currentTarget }) => {
+  (currentTarget as HTMLButtonElement).blur(); // để phím Space không bấm lại nút này
+  document.exitPointerLock();
+  document.querySelector<HTMLDialogElement>("#credits")!.showModal();
+});
 
 const status = document.querySelector<HTMLElement>("#status")!;
 start(status, document.querySelector<HTMLElement>("#place")!, document.querySelector<HTMLElement>("#help")!).catch((error: unknown) => {

@@ -1,6 +1,7 @@
 // Nghiệm thu GĐ2 trong Chrome thật, ép card NVIDIA. Cần `npm run build` trước.
 //   node scripts/drive-test.mjs phim    thử phím, tay cầm giả lập, bảng F2, đo 0-100 và phanh trên đường thật (khoảng 45 giây)
 //   node scripts/drive-test.mjs va      đâm nhà, leo vỉa hè, drift: kiểm tra rung, hạt, vệt lốp, tắt rung, FPS lúc nhiều khói nhất (khoảng 40 giây)
+//   node scripts/drive-test.mjs hinh    chụp xe từ các phía, đèn phanh, đèn lùi, đo bề ngang xe trên màn hình (khoảng 20 giây)
 //   node scripts/drive-test.mjs vong    tự chạy 3 vòng hồ, đo FPS, RAM, độ rung, đổi cả 3 camera (khoảng 3,5 phút)
 import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -103,6 +104,31 @@ async function keys(page) {
   await page.evaluate(() => { window.__pad.buttons[3] = { pressed: true, value: 1 }; }); await wait(200); const camera = (await state()).camera;
   await page.evaluate(() => { navigator.getGamepads = () => []; });
   check("Tay cầm (giả lập): ga, lái, camera", straight.kmh > 20 && right.heading < straight.heading - 0.05 && camera === 1, `${straight.kmh.toFixed(0)} km/h`);
+}
+
+/** Chụp xe từ nhiều phía và đo bề ngang xe trên màn hình ở camera sau. */
+async function looks(page) {
+  const state = () => page.evaluate(() => window.__drive.state()), widths = {};
+  for (const kmh of [0, 60, 120]) {
+    await page.evaluate((v) => window.__drive.placeOnLoop(30, 0, v), kmh); if (kmh) await page.keyboard.down("KeyW");
+    await wait(kmh ? 1300 : 800); const s = await state(); widths[`${s.kmh.toFixed(0)} km/h`] = +(s.width * 100).toFixed(1);
+    if (kmh === 0) await page.screenshot({ path: `${OUT}/sau-xe.png` }); await page.keyboard.up("KeyW");
+  }
+  report.widths = widths; const list = Object.values(widths);
+  check("Xe chiếm 20-25% bề ngang", list.every((w) => w >= 20 && w <= 25), Object.entries(widths).map((e) => e.join(": ")).join("%, ") + "%");
+  // Phanh, lùi, đánh lái: chụp bằng camera bay đặt cạnh xe đang đứng.
+  const around = async (name, right, up, back) => {
+    const { position: [x, y, z], heading: h } = await state(), f = [Math.sin(h), Math.cos(h)];
+    await page.evaluate((from, to) => window.__view.look(from, to), [x - f[1] * right - f[0] * back, y + up, z + f[0] * right - f[1] * back], [x, y + 0.45, z]);
+    await wait(250); await page.screenshot({ path: `${OUT}/${name}.png` }); await page.keyboard.press("KeyF"); await wait(150);
+  };
+  await page.evaluate(() => window.__drive.placeOnLoop(100)); await wait(700);
+  await around("canh-xe", 5.2, 0.7, 0.3); await around("truoc-xe", -3.4, 1.1, -4.4);
+  // Tòa Bưu điện, nơi tường từng nhấp nháy.
+  await page.evaluate(() => window.__view.look([70, 3, 190], [128, 6, 250])); await wait(400); await page.screenshot({ path: `${OUT}/buu-dien.png` }); await page.keyboard.press("KeyF"); await wait(150);
+  await page.click("#credit"); check("Bảng Credits có nguồn xe", await page.$eval("#credits", (el) => el.open && el.textContent.includes("Eric Chadwick"))); await page.screenshot({ path: `${OUT}/credits.png` }); await page.click("#credits button");
+  await page.evaluate(() => window.__drive.placeOnLoop(30, 0, 50)); await page.keyboard.down("KeyS"); await wait(500); await page.screenshot({ path: `${OUT}/den-phanh.png` });
+  await wait(2200); const s = await state(); check("Lùi thì vào số R", s.gear === "R"); await page.screenshot({ path: `${OUT}/den-lui.png` }); await page.keyboard.up("KeyS");
 }
 
 async function impacts(page) {
@@ -220,7 +246,7 @@ try {
   await page.goto("http://localhost:5195/", { waitUntil: "load", timeout: 30000 });
   await page.waitForFunction(() => window.__drive?.ready(), { timeout: 30000 });
   report.gpu = await page.evaluate(() => window.__smoke.gpu);
-  if (part === "vong") await laps(page); else if (part === "va") await impacts(page); else await keys(page);
+  if (part === "vong") await laps(page); else if (part === "va") await impacts(page); else if (part === "hinh") await looks(page); else await keys(page);
 } finally {
   // Cùng một cảnh báo lặp mỗi khung hình thì chỉ in một lần kèm số lần.
   report.problems = [...new Set(problems)].map((text) => { const n = problems.filter((p) => p === text).length; return n > 1 ? `${text} (x${n})` : text; });

@@ -1,6 +1,6 @@
 # NGUỒN VÀ GIẤY PHÉP
 
-Dòng ghi công rút gọn luôn hiện ở góc phải dưới màn hình game. Màn hình Credits đầy đủ làm ở GĐ5.
+Dòng ghi công rút gọn luôn hiện ở góc phải dưới màn hình game, bấm vào để mở bảng Credits đầy đủ (trong `index.html`). Thêm nguồn mới thì sửa cả hai nơi.
 
 ## Dữ liệu bản đồ
 | Nguồn | Dùng để | Giấy phép |
@@ -20,7 +20,10 @@ Dữ liệu dẫn xuất trong `data/geojson` và `public/map` theo ODbL 1.0: n�
 
 ## Mô hình 3D
 - **Xe thể thao** (`public/cars/sport.glb`): dựa trên [Car Concept](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept), © 2024 Darmstadt Graphics Group GmbH, tác giả Eric Chadwick, giấy phép [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Bản đó phát triển từ [Free Concept Car 004](https://sketchfab.com/3d-models/free-concept-car-004-public-domain-cc0-4cba124633eb494eadc3bb0c4660ad7e) của Unity Fan (CC0).
-  Đã sửa: gỡ logo Khronos và 3D Commerce ở biển số, lốp, vô lăng; giảm lưới từ 164 xuống 96 nghìn tam giác; gộp theo vật liệu; đổi kính, lốp; thay mặt đồng hồ. Dựng lại bằng `node scripts/build-car.mjs`.
+  Đã sửa: gỡ logo Khronos và 3D Commerce ở biển số, lốp, vô lăng; giảm lưới từ 164 xuống 96 nghìn tam giác; gộp theo vật liệu; bỏ vân hạt trên sơn; đổi kính, lốp; đổi cụm đèn vàng phía sau thành đèn lùi; thay mặt đồng hồ. Dựng lại bằng `node scripts/build-car.mjs`.
+
+## Âm thanh
+Tiếng va, quẹt, lốp rít được tổng hợp trong `src/view/carAudio.ts`, không dùng file của ai.
 
 ## Phần mềm
 three.js (MIT), Rapier (Apache-2.0), meshoptimizer (MIT), glTF Transform (MIT), Basis Universal transcoder trong `public/basis` (Apache-2.0).

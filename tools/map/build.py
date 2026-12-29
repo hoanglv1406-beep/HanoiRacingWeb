@@ -336,6 +336,32 @@ def building_mass(buildings, area, network, water, terrain):
     return out, stats
 
 
+def separate(mass):
+    """Mỗi chỗ đất chỉ thuộc một nhà: phần chồng nhau thuộc về nhà cao hơn. Không làm vậy thì hai mặt tường trùng nhau và nhấp nháy.
+
+    Trả về (danh sách khối mới, số nhà bị cắt, diện tích đã bỏ).
+    """
+    solid = [b for b in mass if b["low"] is None]
+    solid.sort(key=lambda b: (-b["height"], -b["poly"].area, b["id"]))  # thứ tự cố định để lần dựng nào cũng ra một kết quả
+    shapes = np.array([b["poly"].buffer(0) for b in solid], object)
+    low, high = STRtree(shapes).query(shapes, predicate="intersects")
+    taller = defaultdict(list)
+    for i, j in zip(low[high < low], high[high < low]):
+        taller[i].append(j)
+    out, cut, removed = [b for b in mass if b["low"] is not None], 0, 0.0
+    for i, b in enumerate(solid):
+        cover = unary_union(shapes[taller[i]]) if i in taller else Polygon()
+        lost = shapes[i].intersection(cover).area
+        if lost < 1e-3:
+            out.append(b)
+            continue
+        cut += 1; removed += lost
+        # Bỏ luôn các dải mỏng dưới 0,6 m còn thừa ở mép: chúng cũng gây nhấp nháy khi nhìn xa.
+        rest = shapes[i].difference(cover).buffer(-0.3, join_style="mitre").buffer(0.3, join_style="mitre").difference(cover)
+        out += [{**b, "poly": piece} for piece in shapely.get_parts(rest) if piece.geom_type == "Polygon" and piece.area >= 3]
+    return out, cut, removed
+
+
 def add_buildings(tiles, mass, height):
     for b in mass:
         mesh = Mesh()
@@ -446,6 +472,8 @@ def main() -> None:
     crossings = markings(tiles, osm, network, area, deck, height)
     log(f"cầu vượt {deck.area:.0f} m2, {piers} trụ; {crossings} vạch sang đường")
     mass, stats = building_mass(buildings, area, network, unary_union([lake, river]), terrain)
+    mass, cut, removed = separate(mass)
+    log(f"tách nhà chồng nhau: {cut} nhà bị cắt, bỏ {removed:.0f} m2 trùng")
     add_buildings(tiles, mass, height)
     log(f"nhà: {len(mass)} khối, {dict(stats)}")
     spot = lambda p: float(height.terrain([p.x], [p.y])[0]) + KERB

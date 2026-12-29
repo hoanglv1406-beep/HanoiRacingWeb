@@ -57,7 +57,11 @@ export class CarView {
   private readonly instanced: { mesh: THREE.InstancedMesh; local: THREE.Matrix4; spins: boolean }[] = [];
   private readonly steering: THREE.Object3D;
   private readonly steerRest = new THREE.Quaternion();
+  /** Bóng mờ dưới gầm. Nằm trên mặt đường chứ không gắn vào thân, nên xe nhún hay nảy thì bóng vẫn ở dưới đất. */
+  readonly shadow: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
   private readonly brakeLight: THREE.MeshStandardMaterial;
+  private readonly reverseLight: THREE.MeshStandardMaterial;
+  private readonly ground = { y: 0, pitch: 0, roll: 0, fresh: true };
   private readonly dash: { texture: THREE.CanvasTexture; g: CanvasRenderingContext2D };
   private dashText = "";
   private readonly matrix = new THREE.Matrix4();
@@ -101,26 +105,51 @@ export class CarView {
     this.body.traverse((node) => { if (node instanceof THREE.Mesh) { const m = node.material as THREE.MeshStandardMaterial; materials.set(m.name, m); } });
     const need = (name: string) => { const m = materials.get(name); if (!m) throw new Error(`Mô hình xe thiếu vật liệu "${name}"`); return m; };
     this.brakeLight = need("Brakelight");
+    this.brakeLight.emissive.set("#ff1408");
+    this.reverseLight = need("Reverselight");
+    this.reverseLight.emissive.set("#f4f6ff");
     this.dash = canvasTexture(1024, 256, () => undefined);
     this.dash.texture.flipY = false;
     need("Dashboard").emissiveMap?.dispose();
     Object.assign(need("Dashboard"), { emissiveMap: this.dash.texture, emissive: new THREE.Color("#ffb066"), emissiveIntensity: 1.1 });
     need("Glass").depthWrite = false;
 
-    const { texture } = canvasTexture(128, 256, (g) => {
-      g.filter = "blur(11px)"; g.fillStyle = "rgb(0 0 0 / 0.78)";
-      g.beginPath(); g.roundRect(24, 24, 80, 208, 20); g.fill();
+    // Tấm bóng 2,9 x 5,6 m, 100 điểm ảnh một mét: khối tối dưới gầm và bốn vết đậm sát chân bánh.
+    const { texture } = canvasTexture(290, 560, (g) => {
+      const at = (x: number, z: number): [number, number] => [145 - x * 100, 280 - (z - 0.1) * 100];
+      g.filter = "blur(16px)"; g.fillStyle = "rgb(0 0 0 / 0.72)";
+      g.beginPath(); g.roundRect(...at(0.98, 2.15), 196, 420, 40); g.fill();
+      g.filter = "blur(7px)"; g.fillStyle = "rgb(0 0 0 / 0.8)";
+      for (const [x, z] of [[0.95, 1.485], [-0.95, 1.485], [0.95, -1.314], [-0.95, -1.314]] as const) { const [px, py] = at(x, z); g.beginPath(); g.ellipse(px, py, 17, 30, 0, 0, Math.PI * 2); g.fill(); }
     });
-    const shadow = new THREE.Mesh(new THREE.PlaneGeometry(2.75, 5.2).rotateX(-Math.PI / 2),
-      new THREE.MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
-    shadow.position.set(0, 0.035, 0.22);
-    shadow.renderOrder = -1;
-    this.root.add(this.body, shadow);
+    // Mặt phẳng nhìn lên, mép trên của ảnh là phía mũi xe (+z) và bên trái ảnh là bên trái xe (+x).
+    const plane = new THREE.PlaneGeometry(2.9, 5.6).rotateX(-Math.PI / 2).rotateY(Math.PI).translate(0, 0, 0.1);
+    this.shadow = new THREE.Mesh(plane, new THREE.MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 }));
+    this.shadow.renderOrder = -1;
+    this.root.add(this.body);
   }
 
-  update(pose: Pose, spec: CarSpec, rest: readonly number[], state: { braking: boolean; kmh: number; rpm: number; gear: string }): void {
+  /** Xe vừa bị đặt sang chỗ khác: bóng theo ngay, không trượt dần tới. */
+  snap(): void { this.ground.fresh = true; }
+
+  /** Đặt bóng lên mặt đường, dựa vào chỗ bốn bánh chạm đất lần gần nhất. */
+  private placeShadow(dt: number, pose: Pose, spec: CarSpec, points: readonly THREE.Vector3[]): void {
+    const { ground, shadow } = this, [fl, fr, rl, rr] = points.map((p) => p.y) as [number, number, number, number], ease = ground.fresh ? 1 : 1 - Math.exp(-dt * 25);
+    ground.fresh = false;
+    ground.y += ((fl + fr + rl + rr) / 4 - ground.y) * ease;
+    ground.pitch += (Math.atan2(rl + rr - fl - fr, 2 * (spec.frontAxle + spec.rearAxle)) - ground.pitch) * ease;
+    ground.roll += (Math.atan2(fl + rl - fr - rr, 4 * spec.halfTrack) - ground.roll) * ease;
+    const forward = this.hub.set(0, 0, 1).applyQuaternion(pose.rotation), heading = Math.atan2(forward.x, forward.z);
+    // Xe rời đất càng cao thì bóng càng nhạt.
+    shadow.material.opacity = THREE.MathUtils.clamp(1 - (pose.position.y - ground.y) * 1.6, 0.25, 1);
+    shadow.position.set(pose.position.x, ground.y + 0.02, pose.position.z);
+    shadow.rotation.set(ground.pitch, heading, ground.roll, "YXZ");
+  }
+
+  update(dt: number, points: readonly THREE.Vector3[], pose: Pose, spec: CarSpec, rest: readonly number[], state: { braking: boolean; kmh: number; rpm: number; gear: string }): void {
     this.root.position.copy(pose.position);
     this.root.quaternion.copy(pose.rotation);
+    this.placeShadow(dt, pose, spec, points);
 
     // Độ nghiêng của thân so với bốn bánh, nhân lên cho dễ thấy.
     const [fl, fr, rl, rr] = pose.lengths as [number, number, number, number];
@@ -142,7 +171,8 @@ export class CarView {
       mesh.instanceMatrix.needsUpdate = true;
     }
     this.steering.quaternion.copy(this.steerRest).multiply(this.turn.setFromAxisAngle(Y, pose.steer * STEER_RATIO));
-    this.brakeLight.emissiveIntensity = state.braking ? 6 : 0.7;
+    this.brakeLight.emissiveIntensity = state.braking ? 9 : 0.45;
+    this.reverseLight.emissiveIntensity = state.gear === "R" ? 5 : 0.06;
     this.drawDash(state.kmh, state.rpm / spec.redline, state.gear);
   }
 

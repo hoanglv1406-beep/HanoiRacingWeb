@@ -60,11 +60,15 @@ const materials = Object.fromEntries(root.listMaterials().map((m) => [m.getName(
 materials[""].setName("Trim");
 for (const name of ["", "Hardware", "Mirror", "Brake", "Rim1", "Rim2"]) materials[name].setEmissiveFactor([0, 0, 0]); // ở đây từng là logo
 materials.Glass.setAlphaMode("BLEND").setBaseColorFactor([0.012, 0.018, 0.022, 0.24]).setRoughnessFactor(0.04);
-materials.Tireside.setBaseColorFactor([0.012, 0.012, 0.012, 1]).setRoughnessFactor(0.75);
-materials.Tiretread.setRoughnessFactor(0.85);
+materials.Tireside.setBaseColorFactor([0.032, 0.032, 0.033, 1]).setRoughnessFactor(0.75);
+materials.Tiretread.setBaseColorFactor([0.036, 0.036, 0.037, 1]).setRoughnessFactor(0.85);
 materials.Mechanical.setBaseColorFactor([0.02, 0.02, 0.02, 1]).setMetallicFactor(0.3).setRoughnessFactor(0.8);
 materials.License.setBaseColorFactor([0.75, 0.75, 0.72, 1]);
 materials.Mirror.setRoughnessFactor(0.05);
+// Vân sơn hạt của bản gốc thành lấm tấm khi nhìn từ xa: dùng sơn bóng phẳng.
+for (const name of ["Paint 1 Carmine", "Paint 2 Carmine"]) materials[name].setNormalTexture(null).setRoughnessFactor(0.32);
+// Bản gốc không có đèn lùi. Hai cụm đèn vàng đều nằm sau xe nên dùng làm đèn lùi.
+materials.Signallight.setName("Reverselight");
 
 for (const m of root.listMaterials()) if (m.getOcclusionStrength() === 0) m.setOcclusionTexture(null);
 
