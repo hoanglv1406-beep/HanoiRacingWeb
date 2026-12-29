@@ -6,8 +6,8 @@ import { CAMERA_RAY } from "../world/colliders";
 
 export const CAMERA_NAMES = ["Sau xe", "Nắp capo", "Trong xe"] as const;
 
-/** Vị trí mắt gắn trên thân xe (m) và góc cúi (radian). */
-const MOUNTS = { hood: { at: new THREE.Vector3(0, 1.03, 1.25), tilt: -0.04 }, cabin: { at: new THREE.Vector3(0, 0.985, 0.42), tilt: -0.05 } };
+/** Góc cúi (radian) của mắt trên nắp capo và trong xe. Vị trí mắt nằm trong thông số từng xe. */
+const HOOD_TILT = -0.04, CABIN_TILT = -0.05;
 const FACE_FORWARD = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);
 
 /** Ba camera lái xe. Luôn bám theo vị trí xe đã nội suy nên không rung ở màn hình trên 60 Hz. */
@@ -43,9 +43,9 @@ export class DriveCamera {
     const fast = THREE.MathUtils.smoothstep(this.speed, 10, 60);
     if (this.mode === 0) this.chase(ease, view, car, world, fast);
     else {
-      const { at, tilt } = this.mode === 1 ? MOUNTS.hood : MOUNTS.cabin;
+      const { hoodEye, cabinEye } = car.spec.shape, hood = this.mode === 1, tilt = hood ? HOOD_TILT : CABIN_TILT;
       view.root.updateMatrixWorld(true);
-      camera.position.copy(at).applyMatrix4(view.body.matrixWorld);
+      camera.position.fromArray(hood ? hoodEye : cabinEye).applyMatrix4(view.body.matrixWorld);
       camera.quaternion.copy(view.root.quaternion).multiply(view.body.quaternion).multiply(FACE_FORWARD).multiply(this.tilt.setFromAxisAngle(this.forward.set(1, 0, 0), tilt));
     }
     this.applyShake(dt, car);
@@ -75,10 +75,10 @@ export class DriveCamera {
     this.yaw += Math.atan2(Math.sin(wanted - this.yaw), Math.cos(wanted - this.yaw)) * ease(7 - 3.5 * drift);
     target.copy(view.root.position);
     this.height += (target.y - this.height) * ease(5);
-    target.y = this.height + 1.05;
+    target.y = this.height + car.spec.shape.chase.height;
     back.set(-Math.sin(this.yaw), 0.27, -Math.cos(this.yaw)).normalize();
     // Càng nhanh góc nhìn càng mở (update), nên nhích lại gần một chút để xe vẫn chiếm 20-25% bề ngang.
-    const distance = 6.4 - fast * 0.9;
+    const distance = car.spec.shape.chase.distance - fast * 0.9;
     // Nhà chắn thì kéo camera lại gần ngay, hết chắn thì lùi ra từ từ.
     Object.assign(this.ray.origin, { x: target.x, y: target.y, z: target.z });
     Object.assign(this.ray.dir, { x: back.x, y: back.y, z: back.z });

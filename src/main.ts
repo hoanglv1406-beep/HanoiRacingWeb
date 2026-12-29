@@ -5,7 +5,8 @@ import { FrameLog } from "./core/frameLog";
 import { type GpuInfo, readGpu } from "./core/gpu";
 import { Hud } from "./ui/hud";
 import { TunePanel } from "./ui/tunePanel";
-import { Autopilot, type RaceLoop } from "./vehicle/autopilot";
+import { Autopilot, pilotFor, type RaceLoop } from "./vehicle/autopilot";
+import { CARS, type CarModel } from "./vehicle/cars";
 import { CarView } from "./vehicle/carView";
 import { DriverInput } from "./vehicle/driverInput";
 import { Pose, Vehicle } from "./vehicle/vehicle";
@@ -36,6 +37,8 @@ declare global {
       ready(): boolean;
       autopilot(on: boolean): void;
       camera(mode: number): void;
+      /** Đổi sang xe có mã này (sport, sedan, suv), đứng tại chỗ. */
+      car(id: string): Promise<void>;
       /** Ẩn hoặc hiện khói, vệt lốp, để đo xem chúng tốn bao nhiêu FPS. */
       effects(on: boolean): void;
       /** Đặt xe lên tuyến đua, tại mét thứ s, xoay lệch `turn` radian (dương là trái), đang chạy sẵn `kmh`. */
@@ -48,6 +51,7 @@ declare global {
 }
 
 export interface DriveState {
+  car: string;
   driving: boolean; kmh: number; rpm: number; gear: string; slip: number; camera: number;
   position: Point; shown: Point; heading: number; vertical: number; airborne: boolean;
   /** Số mét đã tự chạy, vị trí và độ lệch so với tim tuyến đua. */
@@ -61,8 +65,9 @@ export interface DriveState {
 
 const SKY = "#b9cad6";
 const HELP_DRIVE = `W S ga, phanh/lùi · A D lái · Space phanh tay
-C đổi camera · R đặt xe lại giữa đường · F camera bay · F2 chỉnh xe
-Tay cầm: RT ga · LT phanh · cần trái lái · A phanh tay · Y camera · B đặt lại`;
+C đổi camera · R đặt xe lại giữa đường · V đổi xe (thể thao, sedan, SUV)
+F camera bay · F2 chỉnh xe · F11 toàn màn hình
+Tay cầm: RT ga · LT phanh · cần trái lái · A phanh tay · Y camera · B đặt lại · RB đổi xe`;
 const HELP_FLY = `F về lái xe · bấm vào màn hình để xoay bằng chuột, Esc để thả
 W A S D bay · Q E xuống/lên · Shift nhanh · lăn chuột đổi tốc độ
 1 Tháp Rùa · 2 Thê Húc · 3 Ngọc Sơn · 4 Tháp Bút · 5 Nhà hát Lớn · 6 Tràng Tiền Plaza · 0 toàn cảnh
@@ -100,10 +105,14 @@ async function start(status: HTMLElement, place: HTMLElement, help: HTMLElement)
   document.body.prepend(renderer.domElement);
   const gpu = readGpu(renderer.getContext());
 
-  const [manifest, graph, loop, solids, view] = await Promise.all([
+  const loadView = (model: CarModel, spec = model.spec) => CarView.load(`${import.meta.env.BASE_URL}cars/${model.file}`, `${import.meta.env.BASE_URL}basis/`, renderer, spec);
+  let model = CARS[0]!;
+  const [manifest, graph, loop, solids, firstView] = await Promise.all([
     getJson<Manifest>("manifest.json"), getJson<RoadGraph>("roads.json"), getJson<RaceLoop>("race_loop.json"), getJson<ColliderFile>("colliders.json"),
-    CarView.load(`${import.meta.env.BASE_URL}cars/sport.glb`, `${import.meta.env.BASE_URL}basis/`, renderer), RAPIER.init(),
+    loadView(model), RAPIER.init(),
   ]);
+  let view = firstView;
+  const views3d = new Map([[model.id, view]]);
   const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
   world.timestep = STEP;
   const roads = new RoadIndex(graph);
@@ -135,19 +144,21 @@ async function start(status: HTMLElement, place: HTMLElement, help: HTMLElement)
     return { from: { x: x + dx, y: y + dy, z: z + dz }, to: { x, y: y + 5, z } };
   });
   // ---- xe
-  const spec = TunePanel.storedSpec();
-  const car = new Vehicle(world, spec), contactPoints = car.wheels.map((wheel) => wheel.point);
+  let spec = TunePanel.storedSpec(model);
+  let car = new Vehicle(world, spec), contactPoints = car.wheels.map((wheel) => wheel.point);
   const colliders = new ColliderStreamer(world, manifest.tiles, manifest.tileSize, solids, (file) => tiles.ground(file));
   const hud = new Hud(document.body);
   const effects = new CarEffects(), audio = new CarAudio();
   scene.add(effects.group);
-  const chase = new DriveCamera(camera), pose = new Pose(), pilot = new Autopilot(loop);
+  const chase = new DriveCamera(camera), pose = new Pose();
+  let pilot = new Autopilot(loop, pilotFor(spec));
   let driving = true, piloting = false, onGround = false, stepMs = 0, falls = 0, hits = 0;
 
   const corner = new THREE.Vector3();
   const screenWidth = () => {
     let left = 1, right = -1;
-    for (const x of [-1, 1]) for (const y of [0.3, 0.9]) for (const z of [-2, 2.1]) { corner.set(x, y, z).applyMatrix4(view.root.matrixWorld).project(camera); left = Math.min(left, corner.x); right = Math.max(right, corner.x); }
+    const { halfWidth, nose, tail } = spec.shape;
+    for (const x of [-halfWidth, halfWidth]) for (const y of [0.3, 0.9]) for (const z of [-tail, nose]) { corner.set(x, y, z).applyMatrix4(view.root.matrixWorld).project(camera); left = Math.min(left, corner.x); right = Math.max(right, corner.x); }
     return (right - left) / 2;
   };
   const placeOnLoop = (s: number, turn = 0, kmh = 0) => {
@@ -168,6 +179,28 @@ async function start(status: HTMLElement, place: HTMLElement, help: HTMLElement)
     const [px, py, pz] = hit.position;
     car.place({ x: px, y: py, z: pz }, Math.atan2(dx, dz));
     chase.snap(); view.snap(); effects.lift(); onGround = false;
+  };
+  let switching = false;
+  /** Đổi xe tại chỗ, giữ nguyên vị trí, hướng và tốc độ. Mô hình tải lần đầu rồi giữ lại. */
+  const switchCar = async (next: CarModel) => {
+    if (switching || next === model) return;
+    switching = true;
+    try {
+      const nextView = views3d.get(next.id) ?? await loadView(next);
+      if (!views3d.has(next.id)) { views3d.set(next.id, nextView); scene.add(nextView.root, nextView.shadow); }
+      const { heading, current: { position: { x, y, z } } } = car, { x: vx, z: vz } = car.body.linvel(), { s: at, travelled } = pilot;
+      view.visible = false; nextView.visible = true;
+      car.dispose();
+      model = next; view = nextView; spec = TunePanel.storedSpec(next);
+      car = new Vehicle(world, spec); contactPoints = car.wheels.map((wheel) => wheel.point);
+      car.place({ x, y: Math.max(y, ground(x, z) - 1), z }, heading);
+      car.body.setLinvel({ x: vx, y: 0, z: vz }, true);
+      pilot = new Autopilot(loop, pilotFor(spec)); pilot.s = at; pilot.travelled = travelled;
+      panel.use(next, spec); chase.snap(); view.snap(); effects.lift();
+      hud.say(`Xe: ${next.spec.name}`);
+    } catch (error) {
+      hud.say("Không tải được xe này"); console.error(error);
+    } finally { switching = false; }
   };
   const setPiloting = (on: boolean) => {
     piloting = on;
@@ -192,9 +225,10 @@ async function start(status: HTMLElement, place: HTMLElement, help: HTMLElement)
   const input = new DriverInput((action) => {
     if (action === "mode") { setDriving(!driving); hud.say(driving ? "Lái xe" : "Camera bay"); }
     else if (action === "reset") { resetCar(); hud.say("Đã đặt xe lại giữa đường"); }
+    else if (action === "car") void switchCar(CARS[(CARS.indexOf(model) + 1) % CARS.length]!);
     else if (driving) hud.say(`Camera: ${chase.next()}`);
   });
-  const panel = new TunePanel(document.body, spec, () => car.applySpec(), [
+  const panel = new TunePanel(document.body, model, spec, () => car.applySpec(), [
     ["Tự chạy quanh hồ (bật/tắt)", () => { setPiloting(!piloting); hud.say(piloting ? "Xe tự chạy, nhấn phím ga để giành lái" : "Bạn đang lái"); }],
   ]);
   help.textContent = HELP_DRIVE;
@@ -243,12 +277,13 @@ async function start(status: HTMLElement, place: HTMLElement, help: HTMLElement)
     ready: () => onGround && tiles.idle,
     autopilot: setPiloting,
     camera: (mode) => { chase.mode = mode; chase.snap(); },
+    car: async (id) => { const next = CARS.find((c) => c.id === id); if (!next) throw new Error(`Không có xe "${id}"`); await switchCar(next); },
     effects: (on) => { effects.group.visible = on; },
     placeOnLoop,
     state: () => {
       const { x, y, z } = car.current.position;
       return {
-        driving, kmh: car.kmh, rpm: car.drivetrain.rpm, gear: car.drivetrain.label, slip: car.slipAngle, camera: chase.mode,
+        car: model.id, driving, kmh: car.kmh, rpm: car.drivetrain.rpm, gear: car.drivetrain.label, slip: car.slipAngle, camera: chase.mode,
         position: [x, y, z], shown: view.root.position.toArray(), heading: car.heading, vertical: car.body.linvel().y, airborne: car.wheels.every((wheel) => !wheel.contact),
         travelled: pilot.travelled, loopS: pilot.s, offset: pilot.offset, loopHeight: loop.points[pilot.s]![1],
         colliderTiles: colliders.count, colliders: colliders.colliders, stepMs, falls, hits, ...effects.stats, eye: camera.position.toArray(), width: screenWidth(),

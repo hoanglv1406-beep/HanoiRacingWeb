@@ -1,4 +1,4 @@
-import type { CarSpec } from "./sportCar";
+import type { CarSpec } from "./carSpec";
 
 const RADS_TO_RPM = 60 / (2 * Math.PI);
 
@@ -38,7 +38,7 @@ export class Drivetrain {
    * @param speed vận tốc dọc xe (m/s), âm là đang lùi
    * @param throttle 0..1
    * @param reverse người lái muốn lùi
-   * @returns lực kéo ở bánh sau (N), dương là đẩy tới
+   * @returns tổng lực kéo ở các bánh dẫn động (N), dương là đẩy tới
    */
   step(dt: number, speed: number, throttle: number, reverse: boolean, canShift: boolean): number {
     const { spec } = this;

@@ -1,10 +1,10 @@
 import type { Controls } from "./vehicle";
 
-export type DriveAction = "camera" | "reset" | "mode";
+export type DriveAction = "camera" | "reset" | "mode" | "car";
 const KEYS = { throttle: ["KeyW", "ArrowUp"], brake: ["KeyS", "ArrowDown"], left: ["KeyA", "ArrowLeft"], right: ["KeyD", "ArrowRight"], handbrake: ["Space"] };
-const ACTIONS: Record<string, DriveAction> = { KeyC: "camera", KeyR: "reset", KeyF: "mode" };
-/** Tay cầm chuẩn: A phanh tay, Y camera, B reset, nút View đổi chế độ, RT ga, LT phanh, cần trái lái. */
-const PAD_ACTIONS: [button: number, action: DriveAction][] = [[3, "camera"], [1, "reset"], [8, "mode"]];
+const ACTIONS: Record<string, DriveAction> = { KeyC: "camera", KeyR: "reset", KeyF: "mode", KeyV: "car" };
+/** Tay cầm chuẩn: A phanh tay, Y camera, B reset, nút View đổi chế độ, RB đổi xe, RT ga, LT phanh, cần trái lái. */
+const PAD_ACTIONS: [button: number, action: DriveAction][] = [[3, "camera"], [1, "reset"], [8, "mode"], [5, "car"]];
 const DEAD_ZONE = 0.12;
 
 /** Cần lái: bỏ vùng chết rồi làm mềm quanh giữa cho dễ chỉnh. */

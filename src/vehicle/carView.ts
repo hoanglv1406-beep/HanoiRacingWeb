@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { KTX2Loader } from "three/examples/jsm/loaders/KTX2Loader.js";
-import type { CarSpec } from "./sportCar";
+import type { CarSpec } from "./carSpec";
 import type { Pose } from "./vehicle";
 
 const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0);
@@ -70,17 +70,19 @@ export class CarView {
   private readonly roll = new THREE.Quaternion();
   private readonly one = new THREE.Vector3(1, 1, 1);
 
-  static async load(url: string, basisPath: string, renderer: THREE.WebGLRenderer): Promise<CarView> {
+  private static environment: THREE.Texture | null = null;
+
+  static async load(url: string, basisPath: string, renderer: THREE.WebGLRenderer, spec: CarSpec): Promise<CarView> {
     const textures = new KTX2Loader().setTranscoderPath(basisPath).detectSupport(renderer);
     const { scene } = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).setKTX2Loader(textures).loadAsync(url);
     textures.dispose(); // chỉ tắt các luồng giải mã
     // Chỉ xe dùng ảnh phản chiếu này, không để nó ám màu lên map.
-    const envMap = createEnvironment(renderer);
+    const envMap = CarView.environment ??= createEnvironment(renderer);
     scene.traverse((node) => { if (node instanceof THREE.Mesh) (node.material as THREE.MeshStandardMaterial).envMap = envMap; });
-    return new CarView(scene);
+    return new CarView(scene, spec);
   }
 
-  private constructor(scene: THREE.Group) {
+  private constructor(scene: THREE.Group, spec: CarSpec) {
     scene.updateMatrixWorld(true);
     const part = (name: string) => {
       const node = scene.getObjectByName(name);
@@ -90,7 +92,8 @@ export class CarView {
     this.steering = part("steer");
     this.steerRest.copy(this.steering.quaternion);
     for (const name of ["wheel", "caliper"]) {
-      part(name).traverse((node) => {
+      // Chỉ xe thể thao có má phanh rời.
+      scene.getObjectByName(name)?.traverse((node) => {
         if (!(node instanceof THREE.Mesh)) return;
         const mesh = new THREE.InstancedMesh(node.geometry as THREE.BufferGeometry, node.material as THREE.Material, 4);
         mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -114,20 +117,25 @@ export class CarView {
     Object.assign(need("Dashboard"), { emissiveMap: this.dash.texture, emissive: new THREE.Color("#ffb066"), emissiveIntensity: 1.1 });
     need("Glass").depthWrite = false;
 
-    // Tấm bóng 2,9 x 5,6 m, 100 điểm ảnh một mét: khối tối dưới gầm và bốn vết đậm sát chân bánh.
-    const { texture } = canvasTexture(290, 560, (g) => {
-      const at = (x: number, z: number): [number, number] => [145 - x * 100, 280 - (z - 0.1) * 100];
+    // Tấm bóng rộng hơn xe 40 cm mỗi bên, 100 điểm ảnh một mét: khối tối dưới gầm và bốn vết đậm sát chân bánh.
+    const { shape: { halfWidth, nose, tail }, halfTrack, frontAxle, rearAxle } = spec, middle = (nose - tail) / 2;
+    const wide = Math.round(halfWidth * 200 + 80), long = Math.round((nose + tail) * 100 + 130);
+    const { texture } = canvasTexture(wide, long, (g) => {
+      const at = (x: number, z: number): [number, number] => [wide / 2 - x * 100, long / 2 - (z - middle) * 100];
       g.filter = "blur(16px)"; g.fillStyle = "rgb(0 0 0 / 0.72)";
-      g.beginPath(); g.roundRect(...at(0.98, 2.15), 196, 420, 40); g.fill();
+      g.beginPath(); g.roundRect(...at(halfWidth - 0.07, nose - 0.08), halfWidth * 200 - 14, (nose + tail) * 100 - 16, 40); g.fill();
       g.filter = "blur(7px)"; g.fillStyle = "rgb(0 0 0 / 0.8)";
-      for (const [x, z] of [[0.95, 1.485], [-0.95, 1.485], [0.95, -1.314], [-0.95, -1.314]] as const) { const [px, py] = at(x, z); g.beginPath(); g.ellipse(px, py, 17, 30, 0, 0, Math.PI * 2); g.fill(); }
+      for (const [x, z] of [[halfTrack, frontAxle], [-halfTrack, frontAxle], [halfTrack, -rearAxle], [-halfTrack, -rearAxle]] as const) { const [px, py] = at(x, z); g.beginPath(); g.ellipse(px, py, 17, 30, 0, 0, Math.PI * 2); g.fill(); }
     });
     // Mặt phẳng nhìn lên, mép trên của ảnh là phía mũi xe (+z) và bên trái ảnh là bên trái xe (+x).
-    const plane = new THREE.PlaneGeometry(2.9, 5.6).rotateX(-Math.PI / 2).rotateY(Math.PI).translate(0, 0, 0.1);
+    const plane = new THREE.PlaneGeometry(wide / 100, long / 100).rotateX(-Math.PI / 2).rotateY(Math.PI).translate(0, 0, middle);
     this.shadow = new THREE.Mesh(plane, new THREE.MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 }));
     this.shadow.renderOrder = -1;
     this.root.add(this.body);
   }
+
+  /** Hiện hoặc ẩn cả xe lẫn bóng, dùng khi đổi xe. */
+  set visible(on: boolean) { this.root.visible = on; this.shadow.visible = on; }
 
   /** Xe vừa bị đặt sang chỗ khác: bóng theo ngay, không trượt dần tới. */
   snap(): void { this.ground.fresh = true; }

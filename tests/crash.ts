@@ -1,15 +1,17 @@
 import RAPIER from "@dimforge/rapier3d-compat";
 import * as THREE from "three";
 import { expect, it } from "vitest";
+import { CARS } from "../src/vehicle/cars";
 import type { Controls } from "../src/vehicle/vehicle";
 import { groundHeight, type RoadGraph } from "../src/world/mapData";
-import { loadGround, manifest, mapWorld, readMap } from "./harness";
+import { loadGround, manifest, mapWorld, readMap, record } from "./harness";
 
 const RUNS = 60, SECONDS = 20;
 
-it("lái phá khắp map: đâm nhà, leo vỉa hè, lao xuống hồ mà không lọt map, không lật", async () => {
+/** Mỗi xe một file test để chạy song song. */
+export const crashTest = (id: string) => it(`${id}: lái phá khắp map, đâm nhà, leo vỉa hè, lao xuống hồ mà không lọt map, không lật, không kẹt`, async () => {
   await RAPIER.init();
-  const { car, place, step } = mapWorld(await loadGround());
+  const { car, place, step } = mapWorld(await loadGround(), CARS.find((c) => c.id === id)!.spec);
   const [west, south, east, north] = manifest.bounds;
   const roads = readMap<RoadGraph>("roads.json").edges.filter(({ bridge, points }) => {
     const [x, , z] = points[0]!;
@@ -34,11 +36,11 @@ it("lái phá khắp map: đâm nhà, leo vỉa hè, lao xuống hồ mà không
       still = Math.abs(car.kmh) < 1 ? still + 1 : 0;
       if (tries === 0 && still > 45) { tries = 1; escape = 100; from.copy(p); }
       if (escape > 0 && --escape === 0) {
-        if (from.distanceTo(p) > 1.5) { tries = 0; still = 0; } else if (++tries > 6) { wedged += 1; break; } else escape = 100;
+        if (from.distanceTo(p) > 1.5) { tries = 0; still = 0; } else if (++tries > 6) { wedged += 1; problems.push(`${at}: kẹt`); break; } else escape = 100;
       }
     }
   }
-  console.info(`lái phá ${RUNS} lượt: ${problems.length} lỗi, ${wedged} lần kẹt phải bấm R`);
+  console.info(`${id}, lái phá ${RUNS} lượt: ${problems.length} lỗi, ${wedged} lần kẹt phải bấm R`);
+  record(`lai-pha-${id}`, { runs: RUNS, problems, wedged });
   expect(problems).toEqual([]);
-  expect(wedged).toBeLessThanOrEqual(3);
-}, 60_000);
+}, 120_000);

@@ -21,6 +21,9 @@ Dữ liệu dẫn xuất trong `data/geojson` và `public/map` theo ODbL 1.0: n�
 ## Mô hình 3D
 - **Xe thể thao** (`public/cars/sport.glb`): dựa trên [Car Concept](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept), © 2024 Darmstadt Graphics Group GmbH, tác giả Eric Chadwick, giấy phép [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Bản đó phát triển từ [Free Concept Car 004](https://sketchfab.com/3d-models/free-concept-car-004-public-domain-cc0-4cba124633eb494eadc3bb0c4660ad7e) của Unity Fan (CC0).
   Đã sửa: gỡ logo Khronos và 3D Commerce ở biển số, lốp, vô lăng; giảm lưới từ 164 xuống 96 nghìn tam giác; gộp theo vật liệu; bỏ vân hạt trên sơn; đổi kính, lốp; đổi cụm đèn vàng phía sau thành đèn lùi; thay mặt đồng hồ. Dựng lại bằng `node scripts/build-car.mjs`.
+- **Sedan và SUV** (`public/cars/sedan.glb`, `public/cars/suv.glb`): lấy từ [Generic passenger car pack](https://sketchfab.com/3d-models/20f9af9b8a404d5cb022ac6fe87f21f5) của [Comrade1280](https://sketchfab.com/comrade1280), giấy phép [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Xe chung chung, không mô phỏng hãng nào, không có logo.
+  Bản GLB lấy từ kho công khai [Idle-Car-Empire](https://github.com/zazochannel-art/Idle-Car-Empire) (đã nén sẵn) vì Sketchfab bắt đăng nhập mới cho tải; tên tác giả và giấy phép ghi trong chính tệp đó và đã đối chiếu với trang Sketchfab ngày 2026-12-29.
+  Đã sửa: tách riêng hai xe, đổi trục, sơn lại sedan từ vàng ô liu sang bạc, đổi kính, thay vô lăng, tách đèn phanh và đèn lùi, thêm mặt đồng hồ. Dựng lại bằng `node scripts/build-pack-cars.mjs`.
 
 ## Âm thanh
 Tiếng va, quẹt, lốp rít được tổng hợp trong `src/view/carAudio.ts`, không dùng file của ai.

@@ -4,7 +4,9 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { loadSpec } from "../src/ui/tunePanel";
 import { stickCurve } from "../src/vehicle/driverInput";
 import { Drivetrain, torqueAt } from "../src/vehicle/drivetrain";
-import { SPORT_CAR, TUNE_GROUPS } from "../src/vehicle/sportCar";
+import { TUNE_GROUPS } from "../src/vehicle/carSpec";
+import { CARS } from "../src/vehicle/cars";
+import { SPORT_CAR } from "../src/vehicle/sportCar";
 import { tireCurve } from "../src/vehicle/tires";
 import { Pose, steerLimit } from "../src/vehicle/vehicle";
 import { flatPad } from "./harness";
@@ -14,17 +16,17 @@ const angles = (rotation: THREE.Quaternion) => { const e = new THREE.Euler().set
 
 beforeAll(() => RAPIER.init());
 
-it("mọi thông số trong bảng F2 đều nằm trong khoảng kéo được", () => {
+it.each(CARS)("$id: mọi thông số trong bảng F2 đều nằm trong khoảng kéo được", ({ spec }) => {
   for (const { key, min, max } of TUNE_GROUPS.flatMap((g) => g.rows)) {
-    expect(SPORT_CAR[key], key).toBeGreaterThanOrEqual(min);
-    expect(SPORT_CAR[key], key).toBeLessThanOrEqual(max);
+    expect(spec[key], key).toBeGreaterThanOrEqual(min);
+    expect(spec[key], key).toBeLessThanOrEqual(max);
   }
 });
 
 it("thông số đã lưu: nhận số hợp lệ, bỏ số vượt khoảng, dữ liệu hỏng thì về mặc định", () => {
-  expect(loadSpec('{"mass":1000,"rearGrip":99,"la":1}')).toEqual({ ...SPORT_CAR, mass: 1000 });
-  expect(loadSpec("{hỏng")).toEqual(SPORT_CAR);
-  expect(loadSpec(null)).toEqual(SPORT_CAR);
+  expect(loadSpec('{"mass":1000,"rearGrip":99,"la":1}', SPORT_CAR)).toEqual({ ...SPORT_CAR, mass: 1000 });
+  expect(loadSpec("{hỏng", SPORT_CAR)).toEqual(SPORT_CAR);
+  expect(loadSpec(null, SPORT_CAR)).toEqual(SPORT_CAR);
 });
 
 it("cần lái tay cầm: có vùng chết, hết cần là hết lái, đối xứng", () => {

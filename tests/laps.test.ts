@@ -2,15 +2,19 @@ import RAPIER from "@dimforge/rapier3d-compat";
 import * as THREE from "three";
 import { expect, it } from "vitest";
 import { STEP } from "../src/core/fixedStep";
-import { Autopilot } from "../src/vehicle/autopilot";
-import { loadGround, loop, mapWorld } from "./harness";
+import { Autopilot, pilotFor } from "../src/vehicle/autopilot";
+import { CARS } from "../src/vehicle/cars";
+import { loadGround, loop, mapWorld, record } from "./harness";
 
-it("tự chạy 3 vòng quanh hồ: không lọt map, không nảy, không kẹt", async () => {
+/** SUV cao và treo mềm nên được phép nghiêng nhiều hơn (độ). */
+const MOST_TILT: Record<string, number> = { sport: 4, sedan: 5, suv: 8 };
+
+it.each(CARS)("$id tự chạy 3 vòng quanh hồ: không lọt map, không nảy, không kẹt", async ({ id, spec }) => {
   await RAPIER.init();
-  const { car, place, step, streamer } = mapWorld(await loadGround());
+  const { car, place, step, streamer } = mapWorld(await loadGround(), spec);
   const [x, y, z] = loop.points[0]!, [nx, , nz] = loop.points[3]!;
   place(x, y, z, Math.atan2(nx - x, nz - z));
-  const pilot = new Autopilot(loop), up = new THREE.Vector3(), laps: number[] = [];
+  const pilot = new Autopilot(loop, pilotFor(spec)), up = new THREE.Vector3(), laps: number[] = [];
   pilot.start(x, z);
   let height = 0, bounce = 0, airborne = 0, offset = 0, still = 0, tilt = 1, tiles = 0, lapStart = 0, top = 0;
   for (let i = 0; i < 60 * 300 && laps.length < 3; i += 1) {
@@ -26,11 +30,12 @@ it("tự chạy 3 vòng quanh hồ: không lọt map, không nảy, không kẹt
     expect(still).toBeLessThan(60);
     if (pilot.travelled >= loop.length * (laps.length + 1)) { laps.push((i - lapStart) * STEP); lapStart = i; }
   }
-  console.info(`3 vòng: ${laps.map((t) => t.toFixed(1)).join(", ")} s, nhanh nhất ${top.toFixed(0)} km/h, lệch cao độ ${(height * 100).toFixed(1)} cm, vận tốc đứng ${bounce.toFixed(2)} m/s, lệch tim ${offset.toFixed(2)} m, tối đa ${tiles} ô va chạm`);
+  console.info(`${id}, 3 vòng: ${laps.map((t) => t.toFixed(1)).join(", ")} s, nhanh nhất ${top.toFixed(0)} km/h, lệch cao độ ${(height * 100).toFixed(1)} cm, vận tốc đứng ${bounce.toFixed(2)} m/s, lệch tim ${offset.toFixed(2)} m, nghiêng ${(Math.acos(tilt) * 180 / Math.PI).toFixed(1)} độ, tối đa ${tiles} ô va chạm`);
+  record(`vong-${id}`, { laps, top, height, bounce, offset, airborne, tilt: Math.acos(tilt) * 180 / Math.PI });
   expect(laps).toHaveLength(3);
   expect(height).toBeLessThan(0.05);
   expect(bounce).toBeLessThan(0.4);
   expect(airborne).toBe(0);
   expect(offset).toBeLessThan(2);
-  expect(tilt).toBeGreaterThan(Math.cos(4 * Math.PI / 180));
-}, 60_000);
+  expect(tilt).toBeGreaterThan(Math.cos(MOST_TILT[id]! * Math.PI / 180));
+}, 120_000);

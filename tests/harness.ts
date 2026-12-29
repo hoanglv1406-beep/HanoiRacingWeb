@@ -1,11 +1,12 @@
-import { readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import RAPIER from "@dimforge/rapier3d-compat";
 import { NodeIO } from "@gltf-transform/core";
 import { EXTMeshoptCompression, KHRMeshQuantization } from "@gltf-transform/extensions";
 import { MeshoptDecoder } from "meshoptimizer";
 import { STEP } from "../src/core/fixedStep";
 import type { RaceLoop } from "../src/vehicle/autopilot";
-import { type CarSpec, SPORT_CAR } from "../src/vehicle/sportCar";
+import type { CarSpec } from "../src/vehicle/carSpec";
+import { SPORT_CAR } from "../src/vehicle/sportCar";
 import { type Controls, NO_INPUT, Vehicle } from "../src/vehicle/vehicle";
 import { type ColliderFile, ColliderStreamer, GROUND_GROUPS, GROUND_MESHES, type GroundMesh } from "../src/world/colliders";
 import type { Manifest } from "../src/world/mapData";
@@ -14,13 +15,19 @@ export const readMap = <T>(name: string) => JSON.parse(readFileSync(`public/map/
 export const manifest = readMap<Manifest>("manifest.json");
 export const loop = readMap<RaceLoop>("race_loop.json");
 
+/** Ghi số đo ra artifacts/gd2 để làm bảng nghiệm thu. */
+export function record(name: string, data: unknown): void {
+  mkdirSync("artifacts/gd2", { recursive: true });
+  writeFileSync(`artifacts/gd2/${name}.json`, JSON.stringify(data, (_, v) => (typeof v === "number" ? +v.toFixed(2) : v), 1));
+}
+
 const newWorld = () => { const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 }); world.timestep = STEP; return world; };
 
 /** Xe trên bãi phẳng vô tận, để đo hiệu năng thuần. */
-export function flatPad(change: Partial<CarSpec> = {}) {
+export function flatPad(change: Partial<CarSpec> = {}, base: CarSpec = SPORT_CAR) {
   const world = newWorld();
   world.createCollider(RAPIER.ColliderDesc.cuboid(9000, 1, 9000).setTranslation(0, -1, 0).setCollisionGroups(GROUND_GROUPS));
-  const car = new Vehicle(world, { ...SPORT_CAR, ...change });
+  const car = new Vehicle(world, { ...base, ...change });
   const run = (seconds: number, input: Partial<Controls> | ((t: number) => Partial<Controls>) = {}, each?: (t: number) => boolean | void) => {
     for (let i = 0; i < Math.round(seconds / STEP); i += 1) {
       const t = i * STEP;
@@ -61,10 +68,10 @@ export async function loadGround(): Promise<(file: string) => GroundMesh> {
   return (file) => meshes.get(file)!;
 }
 
-export function mapWorld(ground: (file: string) => GroundMesh) {
+export function mapWorld(ground: (file: string) => GroundMesh, spec: CarSpec = SPORT_CAR) {
   const world = newWorld();
   const streamer = new ColliderStreamer(world, manifest.tiles, manifest.tileSize, readMap<ColliderFile>("colliders.json"), ground);
-  const car = new Vehicle(world, { ...SPORT_CAR });
+  const car = new Vehicle(world, { ...spec });
   const place = (x: number, y: number, z: number, heading: number) => {
     car.place({ x, y, z }, heading);
     for (let i = 0; i < 400 && !streamer.ready(x, z); i += 1) streamer.update(x, z);

@@ -2,7 +2,7 @@ import RAPIER from "@dimforge/rapier3d-compat";
 import * as THREE from "three";
 import { CAR_GROUPS, WHEEL_RAY } from "../world/colliders";
 import { Drivetrain } from "./drivetrain";
-import type { CarSpec } from "./sportCar";
+import type { CarSpec } from "./carSpec";
 import { loadGrip, sideShare, tireCurve } from "./tires";
 
 export interface Controls { throttle: number; brake: number; /** -1 phải .. 1 trái */ steer: number; handbrake: boolean }
@@ -16,6 +16,11 @@ const MAX_LOAD = 0.62;
 const STOP_SHARE = 0.2;
 /** sin của góc nghiêng (khoảng 9 độ) mà từ đó xe được kéo về thăng bằng. */
 const UPRIGHT_FROM = 0.15;
+
+/** Bị kẹt là giữ ga mà gần như đứng yên (m/s) trong lúc thân xe tì vào tường, lâu hơn chừng này giây. */
+const STUCK_SPEED = 0.6, STUCK_AFTER = 0.35;
+/** Khi đó xe tự xoay mũi dọc theo tường với tốc độ này (radian/giây). */
+const UNSTICK_TURN = 0.9;
 
 const UP = new THREE.Vector3(0, 1, 0);
 const clamp = THREE.MathUtils.clamp;
@@ -88,6 +93,12 @@ export class Vehicle {
   private readonly normalLoad = [0, 0, 0, 0];
   private readonly hulls: RAPIER.Collider[] = [];
   /** Vận tốc mà xe sẽ có sau bước này nếu không chạm vật gì. */
+  private readonly wall = new THREE.Vector3();
+  /** Vừa chạm tường trong bao nhiêu bước vật lý trở lại đây, và đã đứng kẹt bao lâu (giây). */
+  private sinceWall = Infinity;
+  private stuck = 0;
+  /** Chiều đang tự xoay để gỡ kẹt, giữ nguyên tới khi thoát để tiến rồi lùi không xoay ngược lại. */
+  private unstickSide = 0;
   private readonly free = new THREE.Vector3();
   private readonly spin = new THREE.Vector3();
   private readonly inverse = new THREE.Quaternion();
@@ -99,8 +110,9 @@ export class Vehicle {
   constructor(private readonly world: RAPIER.World, readonly spec: CarSpec) {
     this.body = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setCcdEnabled(true).setCanSleep(false).setAngularDamping(0.15));
     // Khối dưới rộng nhất và nằm ngang trọng tâm: tì vào tường thì tường đẩy ngang, không hất lật xe.
-    // Đáy khối cao hơn bó vỉa 15 cm nên leo vỉa hè không vướng gầm. Khối trên là khoang lái.
-    for (const [shape, y, z] of [[RAPIER.ColliderDesc.roundCuboid(0.93, 0.05, 2.02, 0.12)!, 0.44, 0.24], [RAPIER.ColliderDesc.roundCuboid(0.62, 0.2, 1.2, 0.12)!, 0.8, 0]] as const) {
+    // Đáy khối cao hơn bó vỉa 15 cm nên leo vỉa hè không vướng gầm. Khối trên là khoang lái. Cả hai bo tròn 12 cm.
+    const { halfWidth, nose, tail, hullHeight, cabin } = spec.shape, box = (x: number, y: number, z: number) => RAPIER.ColliderDesc.roundCuboid(x - 0.12, y - 0.12, z - 0.12, 0.12)!;
+    for (const [shape, y, z] of [[box(halfWidth, 0.17, (nose + tail) / 2), hullHeight, (nose - tail) / 2], [box(cabin.halfWidth, cabin.halfHeight, cabin.halfLength), cabin.y, cabin.z]] as const) {
       this.hulls.push(world.createCollider(shape.setTranslation(0, y, z).setDensity(0).setCollisionGroups(CAR_GROUPS).setFriction(0.15), this.body));
     }
     this.drivetrain = new Drivetrain(spec);
@@ -117,6 +129,9 @@ export class Vehicle {
     this.applySpec();
     this.place({ x: 0, y: 0, z: 0 }, 0);
   }
+
+  /** Bỏ xe khỏi thế giới vật lý, dùng khi đổi xe. Sau đó không được gọi gì nữa. */
+  dispose(): void { this.world.removeVehicleController(this.controller); this.world.removeRigidBody(this.body); }
 
   /** Gọi lại sau khi đổi thông số trong `spec`. */
   applySpec(): void {
@@ -150,7 +165,7 @@ export class Vehicle {
     this.body.setRotation({ x: 0, y: Math.sin(heading / 2), z: 0, w: Math.cos(heading / 2) }, true);
     this.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
     this.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
-    this.steer = 0; this.handbrakeHold = 0;
+    this.steer = 0; this.handbrakeHold = 0; this.stuck = 0; this.unstickSide = 0; this.sinceWall = Infinity;
     this.drivetrain.reset();
     for (const wheel of this.wheels) wheel.point.set(at.x, at.y, at.z);
     this.wheels.forEach((wheel, i) => { wheel.length = this.restLength[i]!; wheel.load = this.spec.mass * GRAVITY / 4; wheel.contact = false; wheel.scrub = 0; });
@@ -186,7 +201,7 @@ export class Vehicle {
 
     this.updateSteer(dt, input.steer, speed);
     const rear = this.wheels[2]!, other = this.wheels[3]!;
-    const drive = this.drivetrain.step(dt, velocity.z, input.handbrake ? 0 : throttle, this.reversing, rear.contact || other.contact);
+    const drive = this.drivetrain.step(dt, velocity.z, input.handbrake ? 0 : throttle, this.reversing, spec.frontDrive === 1 ? this.wheels[0]!.contact || this.wheels[1]!.contact : rear.contact || other.contact);
     const holding = speed < 0.4 && throttle < 0.02;
     this.handbrakeHold = input.handbrake ? 1 : Math.max(0, this.handbrakeHold - dt / Math.max(spec.gripRecovery, 0.02));
 
@@ -218,17 +233,18 @@ export class Vehicle {
       const along = spec.traction * grip;
       let across = (wheel.front ? spec.frontGrip : spec.rearGrip) * grip * curve;
       let pull = 0, hold = 0, wheelspin = 0;
+      const driven = wheel.front ? spec.frontDrive : 1 - spec.frontDrive; // phần lực kéo của cầu này
       if (wheel.locked) hold = Math.min(spec.handbrakeForce / 2, along * 0.9);
       else if (brake > 0.05) {
         hold = Math.min(brake * spec.brakeForce * (wheel.front ? spec.brakeBias : 1 - spec.brakeBias) / 2, along * 0.97); // ABS
         across *= sideShare(0.72 * hold / Math.max(along, 1));
-      } else if (!wheel.front) {
+      } else if (driven > 0) {
         // Bám đường thì chống trượt ga chừa phần cho ôm cua; đuôi đã văng thì để máy kéo bánh trượt, nhờ vậy ga giữ được drift.
         const sliding = smooth(slip, 1, 2), room = along * (0.98 * sideShare(0.88 * curve) * (1 - sliding) + 0.78 * sliding);
-        pull = clamp(drive / 2, -room, room);
+        pull = clamp(drive * driven / 2, -room, room);
         across *= sideShare((0.6 + (spec.powerSlide - 0.6) * sliding) * Math.abs(pull) / Math.max(along, 1));
-        wheelspin = sliding * smooth(Math.abs(drive) / 2 / Math.max(along, 1), 0.5, 1.2) * 6;
-        if (pull === 0) hold = spec.engineBrake * spec.mass * GRAVITY / 2 * Math.min(1, this.drivetrain.rpm / spec.redline);
+        wheelspin = sliding * smooth(Math.abs(drive) * driven / 2 / Math.max(along, 1), 0.5, 1.2) * 6;
+        if (pull === 0) hold = driven * spec.engineBrake * spec.mass * GRAVITY / 2 * Math.min(1, this.drivetrain.rpm / spec.redline);
       }
       if (!wheel.front) across *= 1 + (spec.handbrakeGrip - 1) * this.handbrakeHold;
       if (holding) { hold = Math.max(hold, spec.mass * 2); across = Math.max(across, grip); }
@@ -258,6 +274,8 @@ export class Vehicle {
     if (Math.abs(lean) > UPRIGHT_FROM) this.turn.z -= ((lean - Math.sign(lean) * UPRIGHT_FROM) * 45 + spin.z * 2) * spec.mass * dt;
     body.applyTorqueImpulse(this.turn.applyQuaternion(this.rotation), true);
 
+    this.unstick(dt, speed, brake > 0.05 || input.handbrake ? 0 : throttle * (this.reversing ? -1 : 1), input.steer);
+
     // Cản gió, cản lăn, lực ép.
     const v = velocity.length();
     if (v > 0.2) {
@@ -269,13 +287,29 @@ export class Vehicle {
     this.free.copy(body.linvel() as THREE.Vector3); this.free.y -= GRAVITY * dt;
   }
 
+  /**
+   * Gỡ kẹt: xe nằm ngang phố hẹp, mũi hoặc đuôi tì vào tường thì bẻ lái không đủ chỗ để quay đầu.
+   * Giữ ga hoặc giữ lùi thì xe tự xoay dần cho song song với tường rồi chạy ra được.
+   */
+  private unstick(dt: number, speed: number, push: number, steer: number): void {
+    this.sinceWall += dt;
+    const pressed = this.sinceWall < 0.1 && Math.abs(push) > 0.3 && speed < STUCK_SPEED + UNSTICK_TURN * 2;
+    this.stuck = pressed && (speed < STUCK_SPEED || this.stuck > STUCK_AFTER) ? this.stuck + dt : Math.max(0, this.stuck - dt * 0.25);
+    if (this.stuck === 0) this.unstickSide = 0;
+    if (!pressed || this.stuck < STUCK_AFTER) return;
+    // Pháp tuyến tường theo trục xe: thành phần ngang cho biết quay phía nào thì gần song song hơn.
+    const across = this.arm.copy(this.wall).applyQuaternion(this.inverse).x * Math.sign(push);
+    if (this.unstickSide === 0) this.unstickSide = Math.abs(across) > 0.12 ? Math.sign(across) : Math.sign(steer * push) || 1;
+    if (this.body.angvel().y * this.unstickSide < UNSTICK_TURN) this.body.applyTorqueImpulse({ x: 0, y: this.unstickSide * this.spec.mass * 1.5 * 14 * dt, z: 0 }, true);
+  }
+
   /** Bánh leo hoặc rơi khỏi bó vỉa. Tia dò "nhảy" thẳng lên mặt trên nên phải tự thêm cú đá của lốp vào cạnh đá: càng nhanh càng mạnh, và mất ít tốc độ. */
   private kerb(wheel: WheelState, rise: number, speed: number, single: number): void {
     const { spec, body } = this, size = rise / 0.15, quarter = spec.mass / 4;
     let kick = 0.35 * Math.abs(size);
     if (rise > 0) {
       kick = (0.35 + 0.085 * speed) * size * single * spec.bounce;
-      const { x, z } = body.linvel(), slow = 0.045 * size * quarter;
+      const { x, z } = body.linvel(), slow = 0.045 * spec.kerbDrag * size * quarter;
       this.push.set(-x * slow, kick * quarter, -z * slow);
       body.applyImpulseAtPoint(this.push, wheel.point, true);
     }
@@ -300,6 +334,7 @@ export class Vehicle {
     if (!touching) return;
     const now = body.linvel(), dx = now.x - free.x, dy = now.y - free.y, dz = now.z - free.z, force = Math.hypot(dx, dz);
     if (push.dot(this.turn.set(dx, 0, dz)) < 0) push.negate();
+    this.wall.copy(push); this.sinceWall = 0;
     // Tường chỉ được đẩy ngang: không để cú va hất xe lên trời.
     if (dy > 1) body.setLinvel({ x: now.x, y: free.y + 1, z: now.z }, true);
     if (force > 0.8) this.emit("wall", force, arm, push);
