@@ -67,7 +67,8 @@ async function keys(page) {
 
   await place(40); await page.keyboard.down("KeyW"); await wait(3000);
   await page.keyboard.down("KeyA"); await page.keyboard.down("Space"); await wait(450); await page.keyboard.up("Space"); await wait(250);
-  s = await state(); check("Space làm văng đuôi", Math.abs(s.slip) > 0.25, `góc trượt ${(s.slip * 57.3).toFixed(0)} độ, ${s.kmh.toFixed(0)} km/h`);
+  s = await state(); if (car === "sedan") check("Sedan khó văng đuôi, kéo Space vẫn giữ được hướng", Math.abs(s.slip) < 0.25, `góc trượt ${(s.slip * 57.3).toFixed(0)} độ, ${s.kmh.toFixed(0)} km/h`);
+  else check("Space làm văng đuôi", Math.abs(s.slip) > 0.25, `góc trượt ${(s.slip * 57.3).toFixed(0)} độ, ${s.kmh.toFixed(0)} km/h`);
   await page.screenshot({ path: `${OUT}/drift${TAG}.png` });
   await page.keyboard.up("KeyA"); await page.keyboard.up("KeyW"); await wait(1200);
 

@@ -20,7 +20,7 @@ const UPRIGHT_FROM = 0.15;
 /** Bị kẹt là giữ ga mà gần như đứng yên (m/s) trong lúc thân xe tì vào tường, lâu hơn chừng này giây. */
 const STUCK_SPEED = 0.6, STUCK_AFTER = 0.35;
 /** Khi đó xe tự xoay mũi dọc theo tường với tốc độ này (radian/giây). */
-const UNSTICK_TURN = 0.9;
+const UNSTICK_TURN = 1.3;
 
 const UP = new THREE.Vector3(0, 1, 0);
 const clamp = THREE.MathUtils.clamp;
@@ -299,6 +299,8 @@ export class Vehicle {
     if (!pressed || this.stuck < STUCK_AFTER) return;
     // Pháp tuyến tường theo trục xe: thành phần ngang cho biết quay phía nào thì gần song song hơn.
     const across = this.arm.copy(this.wall).applyQuaternion(this.inverse).x * Math.sign(push);
+    // Tường đã nằm bên hông: xe song song với phố rồi, xoay nữa là quay tròn.
+    if (Math.abs(across) > 0.8) { this.stuck = 0; return; }
     if (this.unstickSide === 0) this.unstickSide = Math.abs(across) > 0.12 ? Math.sign(across) : Math.sign(steer * push) || 1;
     if (this.body.angvel().y * this.unstickSide < UNSTICK_TURN) this.body.applyTorqueImpulse({ x: 0, y: this.unstickSide * this.spec.mass * 1.5 * 14 * dt, z: 0 }, true);
   }

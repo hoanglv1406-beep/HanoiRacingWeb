@@ -2,6 +2,7 @@ import RAPIER from "@dimforge/rapier3d-compat";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { CarSpec } from "../src/vehicle/carSpec";
 import { CARS } from "../src/vehicle/cars";
+import { SOLID_GROUPS } from "../src/world/colliders";
 import { flatPad, launch, record } from "./harness";
 import { corner, drift, kerb, wall } from "./scenarios";
 
@@ -68,6 +69,22 @@ describe.each(CARS)("$id", ({ id, spec }) => {
     expect(m.roll.most).toBeLessThan(12); expect(m.hardTurn.most).toBeLessThan(12);
     if (id !== "sport") { expect(m.roll.slip).toBeLessThan(10); expect(m.hardTurn.slip).toBeLessThan(12); }
   });
+});
+
+/** Phố hẹp dọc trục x, rộng hơn chiều dài xe 1,3 m, xe nằm ngang phố lệch `off` độ. Người lái chỉ tiến rồi lùi, không bẻ lái.
+ * Trả về số giây tới khi xe đã quay dọc theo phố và chạy được. */
+function sideways(spec: CarSpec, off: number) {
+  const { world, car, run } = flatPad({}, spec), { nose, tail } = spec.shape, wide = nose + tail + 1.3;
+  for (const side of [1, -1]) world.createCollider(RAPIER.ColliderDesc.cuboid(200, 5, 1).setTranslation(0, 5, side * (wide / 2 + 1)).setCollisionGroups(SOLID_GROUPS).setFriction(0.15).setRestitution(0));
+  car.place({ x: 0, y: 0, z: (tail - nose) / 2 }, off * DEG);
+  world.step();
+  return run(20, (t) => (Math.floor(t / 1.6) % 2 ? { brake: 1 } : { throttle: 1 }), () => Math.abs(Math.sin(car.heading)) > 0.8 && Math.abs(car.kmh) > 8);
+}
+
+it.each(CARS)("$id nằm ngang phố hẹp, hai đầu vướng tường: tiến lùi là tự gỡ ra được", ({ id, spec }) => {
+  const times = [0, 3, -8, 20].map((off) => sideways(spec, off));
+  record(`go-ket-${id}`, times);
+  for (const time of times) expect(time, `thời gian thoát: ${times.map((t) => t.toFixed(1)).join(", ")} giây`).toBeLessThan(6);
 });
 
 it("ba xe khác nhau đúng tính cách", () => {
