@@ -13,7 +13,7 @@ export const SPORT_CAR: CarSpec = {
   rollGain: 2, pitchGain: 1.5,
   frontGrip: 0.98, rearGrip: 1.07, peakSlip: 7, slideGrip: 0.74,
   traction: 1.2, loadSensitivity: 0.12,
-  handbrakeGrip: 0.25, handbrakeForce: 6500, gripRecovery: 0.4,
+  handbrakeGrip: 0.25, handbrakeForce: 6500, gripRecovery: 0.4, slideLimit: 90,
   powerSlide: 1,
   steerLow: 33, steerHigh: 5, steerFade: 40, steerSpeed: 95, steerReturn: 220,
   assist: 1, counterSteer: 0.8, spinDamping: 4,

@@ -29,6 +29,8 @@ export interface CarSpec {
   traction: number; loadSensitivity: number;
   /** Phanh tay: phần bám ngang còn lại của bánh sau, lực hãm (N), số giây để hồi bám sau khi nhả. */
   handbrakeGrip: number; handbrakeForce: number; gripRecovery: number;
+  /** Đuôi văng tới gần góc này (độ) thì bánh sau tự bám lại và xe thôi xoay, dù vẫn kéo phanh tay. Từ 90 trở lên là không giới hạn. */
+  slideLimit: number;
   /** Khi đuôi đã văng, lực kéo lấy đi bao nhiêu phần bám ngang của bánh sau (0..1): lớn thì ga giữ drift dễ hơn. */
   powerSlide: number;
   /** Đánh lái (độ), tốc độ (km/h) mà góc lái giảm còn một nửa, tốc độ xoay vô lăng (độ/giây). */
@@ -71,6 +73,7 @@ export const TUNE_GROUPS: TuneGroup[] = [
     row("handbrakeForce", "Lực phanh tay", 0, 15000, 100, "Tăng: nhấn Space thì xe chậm lại nhiều hơn."),
     row("handbrakeGrip", "Bám còn lại khi kéo phanh tay", 0.05, 1, 0.01, "Giảm: đuôi văng mạnh và nhanh hơn."),
     row("gripRecovery", "Độ hồi bám (giây)", 0, 1.5, 0.05, "Thời gian đuôi xe bám lại sau khi nhả Space. Dài thì drift lâu hơn."),
+    row("slideLimit", "Góc văng tối đa (độ)", 8, 90, 1, "Đuôi văng tới gần góc này thì tự bám lại. 90 là không giới hạn, để drift dài."),
     toggle("assist", "Bật trợ lái drift", "Tắt thì phải tự đỡ lái hoàn toàn, rất dễ quay vòng."),
     row("counterSteer", "Trợ lái drift", 0, 1, 0.05, "Xe tự đánh lái ngược giúp bao nhiêu khi đuôi văng."),
     row("spinDamping", "Chống quay vòng", 0, 12, 0.1, "Tăng: khó bị xoay tròn, nhưng góc drift nhỏ hơn."),

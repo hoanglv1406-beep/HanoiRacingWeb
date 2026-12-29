@@ -13,7 +13,7 @@ export const SUV: CarSpec = {
   rollGain: 1.3, pitchGain: 1.5,
   frontGrip: 0.88, rearGrip: 1.02, peakSlip: 9, slideGrip: 0.82,
   traction: 0.92, loadSensitivity: 0.14,
-  handbrakeGrip: 0.42, handbrakeForce: 7500, gripRecovery: 0.3,
+  handbrakeGrip: 0.35, handbrakeForce: 7500, gripRecovery: 0.3, slideLimit: 22,
   powerSlide: 0.7,
   steerLow: 34, steerHigh: 4, steerFade: 38, steerSpeed: 70, steerReturn: 180,
   assist: 1, counterSteer: 0.8, spinDamping: 6,

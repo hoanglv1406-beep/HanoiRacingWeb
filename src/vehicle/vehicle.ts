@@ -17,6 +17,9 @@ const STOP_SHARE = 0.2;
 /** sin của góc nghiêng (khoảng 9 độ) mà từ đó xe được kéo về thăng bằng. */
 const UPRIGHT_FROM = 0.15;
 
+/** Xe có giới hạn góc văng: bắt đầu giữ lại từ phần này của góc tối đa, và hãm xoay mạnh cỡ nào (1/giây). */
+const SLIDE_EASE = 0.3, SLIDE_CATCH = 14;
+
 /** Bị kẹt là giữ ga mà gần như đứng yên (m/s) trong lúc thân xe tì vào tường, lâu hơn chừng này giây. */
 const STUCK_SPEED = 0.6, STUCK_AFTER = 0.35;
 /** Khi đó xe tự xoay mũi dọc theo tường với tốc độ này (radian/giây). */
@@ -202,6 +205,8 @@ export class Vehicle {
     this.updateSteer(dt, input.steer, speed);
     const rear = this.wheels[2]!, other = this.wheels[3]!;
     const drive = this.drivetrain.step(dt, velocity.z, input.handbrake ? 0 : throttle, this.reversing, spec.frontDrive === 1 ? this.wheels[0]!.contact || this.wheels[1]!.contact : rear.contact || other.contact);
+    // 0 là văng thoải mái, 1 là đã tới góc văng tối đa của xe này.
+    const slideStop = spec.slideLimit < 90 ? smooth(Math.abs(this.slipAngle) / DEG, spec.slideLimit * SLIDE_EASE, spec.slideLimit) : 0;
     const holding = speed < 0.4 && throttle < 0.02;
     this.handbrakeHold = input.handbrake ? 1 : Math.max(0, this.handbrakeHold - dt / Math.max(spec.gripRecovery, 0.02));
 
@@ -246,7 +251,7 @@ export class Vehicle {
         wheelspin = sliding * smooth(Math.abs(drive) * driven / 2 / Math.max(along, 1), 0.5, 1.2) * 6;
         if (pull === 0) hold = driven * spec.engineBrake * spec.mass * GRAVITY / 2 * Math.min(1, this.drivetrain.rpm / spec.redline);
       }
-      if (!wheel.front) across *= 1 + (spec.handbrakeGrip - 1) * this.handbrakeHold;
+      if (!wheel.front) across *= 1 + (spec.handbrakeGrip - 1) * this.handbrakeHold * (1 - slideStop);
       if (holding) { hold = Math.max(hold, spec.mass * 2); across = Math.max(across, grip); }
       wheel.scrub = Math.max(wheel.locked ? Math.hypot(roll, side) : 0, slip > 1 ? Math.abs(side) : 0, wheelspin);
 
@@ -264,6 +269,7 @@ export class Vehicle {
     this.turn.set(0, 0, 0);
     // Hãm bớt khi văng đuôi quá đà, để drift cứu được bằng bàn phím.
     if (contacts > 0) this.turn.y = -spin.y * spec.assist * spec.spinDamping * smooth(Math.abs(this.slipAngle) / DEG, 8, 40) * spec.mass * 1.5 * dt;
+    if (contacts > 0 && spin.y * this.slipAngle < 0) this.turn.y -= spin.y * Math.min(slideStop * SLIDE_CATCH * dt, 1) * spec.mass * 1.5;
     // Lúc thoát drift, mũi xe quật ngược về nhanh hơn mức lốp chịu được thì hãm lại, để đuôi không văng sang phía kia.
     if (contacts > 0 && spin.y * this.slipAngle > 0) {
       const extra = Math.max(0, Math.abs(spin.y) - GRAVITY * spec.rearGrip / Math.max(speed, 5));
