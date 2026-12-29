@@ -60,54 +60,63 @@ export const SPORT_CAR: CarSpec = {
   dragArea: 0.72, downforceArea: 0.9, rolling: 0.012,
 };
 
-/** Các dòng trong bảng F2. */
-export interface TuneRow { key: { [K in keyof CarSpec]: CarSpec[K] extends number ? K : never }[keyof CarSpec]; label: string; min: number; max: number; step: number }
-export const TUNE_GROUPS: { title: string; rows: TuneRow[] }[] = [
-  { title: "Thân xe", rows: [
-    { key: "mass", label: "Khối lượng (kg)", min: 700, max: 2500, step: 10 },
-    { key: "massHeight", label: "Trọng tâm cao (m)", min: 0.25, max: 0.9, step: 0.01 },
-    { key: "massForward", label: "Trọng tâm lùi/tiến (m)", min: -0.5, max: 0.5, step: 0.01 },
-    { key: "rideHz", label: "Độ cứng treo (Hz)", min: 1, max: 4, step: 0.05 },
-    { key: "damping", label: "Giảm chấn", min: 0.1, max: 1, step: 0.01 },
-    { key: "rollGain", label: "Nghiêng khi cua", min: 0, max: 4, step: 0.05 },
-    { key: "pitchGain", label: "Chúi khi phanh", min: 0, max: 4, step: 0.05 },
+/** Các dòng trong bảng F2. `toggle` là ô bật/tắt (0 hoặc 1), `hint` giải thích ngắn cho người chơi. */
+type NumberKey = { [K in keyof CarSpec]: CarSpec[K] extends number ? K : never }[keyof CarSpec];
+export interface TuneRow { key: NumberKey; label: string; hint: string; min: number; max: number; step: number; toggle?: boolean }
+export interface TuneGroup { title: string; /** Nhóm nâng cao thì gập lại sẵn. */ folded?: boolean; rows: TuneRow[] }
+const row = (key: NumberKey, label: string, min: number, max: number, step: number, hint: string): TuneRow => ({ key, label, hint, min, max, step });
+const toggle = (key: NumberKey, label: string, hint: string): TuneRow => ({ key, label, hint, min: 0, max: 1, step: 1, toggle: true });
+
+export const TUNE_GROUPS: TuneGroup[] = [
+  { title: "Độ bám", rows: [
+    row("frontGrip", "Bám trước", 0.4, 2, 0.01, "Tăng: đầu xe ăn lái hơn. Giảm: vào cua dễ trượt thẳng ra ngoài."),
+    row("rearGrip", "Bám sau", 0.4, 2, 0.01, "Giảm: đuôi dễ văng. Tăng: xe đầm, khó drift."),
   ] },
-  { title: "Độ bám và drift", rows: [
-    { key: "frontGrip", label: "Bám trước", min: 0.4, max: 2, step: 0.01 },
-    { key: "rearGrip", label: "Bám sau", min: 0.4, max: 2, step: 0.01 },
-    { key: "peakSlip", label: "Góc trượt đỉnh (độ)", min: 2, max: 16, step: 0.5 },
-    { key: "slideGrip", label: "Bám còn lại khi trượt", min: 0.4, max: 1, step: 0.01 },
-    { key: "handbrakeGrip", label: "Bám khi kéo phanh tay", min: 0.1, max: 1, step: 0.01 },
-    { key: "handbrakeForce", label: "Lực phanh tay (N)", min: 0, max: 15000, step: 100 },
-    { key: "gripRecovery", label: "Hồi bám sau phanh tay (s)", min: 0, max: 1.5, step: 0.05 },
-    { key: "powerSlide", label: "Trượt khi đạp ga", min: 0, max: 1, step: 0.01 },
-    { key: "traction", label: "Bám khi ga và phanh", min: 0.4, max: 2, step: 0.01 },
-    { key: "loadSensitivity", label: "Mất bám khi dồn tải", min: 0, max: 0.4, step: 0.01 },
-    { key: "assist", label: "Trợ lái drift (0 tắt, 1 bật)", min: 0, max: 1, step: 1 },
-    { key: "counterSteer", label: "Tự trả lái", min: 0, max: 1, step: 0.05 },
-    { key: "spinDamping", label: "Chống xoay vòng", min: 0, max: 12, step: 0.1 },
+  { title: "Drift", rows: [
+    row("handbrakeForce", "Lực phanh tay", 0, 15000, 100, "Tăng: nhấn Space thì xe chậm lại nhiều hơn."),
+    row("handbrakeGrip", "Bám còn lại khi kéo phanh tay", 0.05, 1, 0.01, "Giảm: đuôi văng mạnh và nhanh hơn."),
+    row("gripRecovery", "Độ hồi bám (giây)", 0, 1.5, 0.05, "Thời gian đuôi xe bám lại sau khi nhả Space. Dài thì drift lâu hơn."),
+    toggle("assist", "Bật trợ lái drift", "Tắt thì phải tự đỡ lái hoàn toàn, rất dễ quay vòng."),
+    row("counterSteer", "Trợ lái drift", 0, 1, 0.05, "Xe tự đánh lái ngược giúp bao nhiêu khi đuôi văng."),
+    row("spinDamping", "Chống quay vòng", 0, 12, 0.1, "Tăng: khó bị xoay tròn, nhưng góc drift nhỏ hơn."),
   ] },
-  { title: "Va chạm", rows: [
-    { key: "bounce", label: "Độ nảy khi va", min: 0, max: 2, step: 0.05 },
-    { key: "shake", label: "Rung camera (0 tắt, 1 bật)", min: 0, max: 1, step: 1 },
-    { key: "cameraShake", label: "Độ rung camera", min: 0, max: 2, step: 0.05 },
-    { key: "volume", label: "Âm lượng", min: 0, max: 1, step: 0.05 },
+  { title: "Va chạm và cảm giác", rows: [
+    row("bounce", "Độ nảy khi va", 0, 2, 0.05, "Xe nảy khi leo vỉa hè và bật ra khi đâm tường."),
+    toggle("shake", "Bật rung camera", "Tắt nếu thấy chóng mặt."),
+    row("cameraShake", "Độ rung camera", 0, 2, 0.05, "Độ mạnh của rung khi va."),
+    row("volume", "Âm lượng", 0, 1, 0.05, "Tiếng va và tiếng lốp rít."),
   ] },
-  { title: "Vô lăng", rows: [
-    { key: "steerLow", label: "Góc lái khi chậm (độ)", min: 15, max: 45, step: 1 },
-    { key: "steerHigh", label: "Góc lái khi nhanh (độ)", min: 1, max: 15, step: 0.5 },
-    { key: "steerFade", label: "Tốc độ giảm lái (km/h)", min: 20, max: 150, step: 1 },
-    { key: "steerSpeed", label: "Tốc độ đánh lái (độ/s)", min: 30, max: 400, step: 5 },
-    { key: "steerReturn", label: "Tốc độ trả lái (độ/s)", min: 30, max: 600, step: 5 },
+  { title: "Lốp, nâng cao", folded: true, rows: [
+    row("peakSlip", "Góc trượt đỉnh (độ)", 2, 16, 0.5, "Lốp bám nhất ở góc này, quá thì bắt đầu trượt."),
+    row("slideGrip", "Bám còn lại khi trượt", 0.4, 1, 0.01, "Giảm: đã trượt là trôi xa."),
+    row("powerSlide", "Trượt khi đạp ga", 0, 1, 0.01, "Tăng: giữ ga là giữ được drift."),
+    row("traction", "Bám khi ga và phanh", 0.4, 2, 0.01, "Ảnh hưởng 0-100 và quãng đường phanh."),
+    row("loadSensitivity", "Mất bám khi dồn tải", 0, 0.4, 0.01, "Tăng: phanh, ga, cua làm đổi cân bằng xe nhiều hơn."),
   ] },
-  { title: "Động cơ và phanh", rows: [
-    { key: "torqueScale", label: "Sức mạnh máy", min: 0.3, max: 2.5, step: 0.05 },
-    { key: "finalDrive", label: "Truyền lực cuối", min: 2, max: 6, step: 0.05 },
-    { key: "shiftTime", label: "Thời gian sang số (s)", min: 0.03, max: 0.5, step: 0.01 },
-    { key: "engineBrake", label: "Hãm bằng động cơ", min: 0, max: 0.4, step: 0.01 },
-    { key: "brakeForce", label: "Lực phanh (N)", min: 5000, max: 40000, step: 250 },
-    { key: "brakeBias", label: "Phanh trước", min: 0.4, max: 0.9, step: 0.01 },
-    { key: "dragArea", label: "Cản gió (m²)", min: 0.3, max: 2, step: 0.01 },
-    { key: "downforceArea", label: "Lực ép (m²)", min: 0, max: 5, step: 0.05 },
+  { title: "Vô lăng", folded: true, rows: [
+    row("steerLow", "Góc lái khi chậm (độ)", 15, 45, 1, "Góc bẻ bánh lớn nhất khi đi chậm."),
+    row("steerHigh", "Góc lái khi nhanh (độ)", 1, 15, 0.5, "Góc bẻ bánh khi chạy rất nhanh."),
+    row("steerFade", "Tốc độ giảm lái (km/h)", 20, 150, 1, "Tới tốc độ này góc lái còn khoảng một nửa."),
+    row("steerSpeed", "Tốc độ đánh lái (độ/s)", 30, 400, 5, "Giữ A hoặc D thì bánh bẻ nhanh cỡ nào."),
+    row("steerReturn", "Tốc độ trả lái (độ/s)", 30, 600, 5, "Nhả phím thì bánh về thẳng nhanh cỡ nào."),
+  ] },
+  { title: "Thân xe", folded: true, rows: [
+    row("mass", "Khối lượng (kg)", 700, 2500, 10, "Nặng thì ì, nhẹ thì nhanh nhẹn."),
+    row("massHeight", "Trọng tâm cao (m)", 0.25, 0.9, 0.01, "Cao thì nghiêng và chúi nhiều."),
+    row("massForward", "Trọng tâm lùi/tiến (m)", -0.5, 0.5, 0.01, "Dương là nặng đầu, âm là nặng đuôi."),
+    row("rideHz", "Độ cứng treo (Hz)", 1, 4, 0.05, "Cứng thì ít nhún nhưng xóc hơn."),
+    row("damping", "Giảm chấn", 0.1, 1, 0.01, "Thấp thì nhún nhiều lần mới thôi."),
+    row("rollGain", "Nghiêng khi cua", 0, 4, 0.05, "Chỉ đổi hình ảnh, 1 là đúng vật lý."),
+    row("pitchGain", "Chúi khi phanh", 0, 4, 0.05, "Chỉ đổi hình ảnh, 1 là đúng vật lý."),
+  ] },
+  { title: "Động cơ và phanh", folded: true, rows: [
+    row("torqueScale", "Sức mạnh máy", 0.3, 2.5, 0.05, "1 là mặc định."),
+    row("finalDrive", "Truyền lực cuối", 2, 6, 0.05, "Tăng: vọt hơn nhưng tốc độ tối đa thấp hơn."),
+    row("shiftTime", "Thời gian sang số (s)", 0.03, 0.5, 0.01, "Lúc sang số xe không có lực kéo."),
+    row("engineBrake", "Hãm bằng động cơ", 0, 0.4, 0.01, "Nhả ga thì xe tự chậm lại cỡ nào."),
+    row("brakeForce", "Lực phanh (N)", 5000, 40000, 250, "Quá sức bám của lốp thì tăng thêm cũng vô ích."),
+    row("brakeBias", "Phanh trước", 0.4, 0.9, 0.01, "Phần lực phanh dành cho bánh trước."),
+    row("dragArea", "Cản gió (m²)", 0.3, 2, 0.01, "Tăng: tốc độ tối đa giảm."),
+    row("downforceArea", "Lực ép (m²)", 0, 5, 0.05, "Tăng: càng nhanh càng bám."),
   ] },
 ];

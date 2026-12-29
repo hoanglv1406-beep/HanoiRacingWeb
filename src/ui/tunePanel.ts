@@ -1,6 +1,7 @@
 import { type CarSpec, SPORT_CAR, TUNE_GROUPS } from "../vehicle/sportCar";
 
-const STORE = "hanoi-racing.sport";
+/** Đổi số cuối khi ý nghĩa thông số thay đổi, để bản lưu cũ không làm hỏng cảm giác lái mới. */
+const STORE = "hanoi-racing.sport.2";
 
 /** Thông số đã lưu lần trước, chỉ nhận số hợp lệ trong khoảng cho phép. */
 export function loadSpec(saved: string | null): CarSpec {
@@ -15,7 +16,7 @@ export function loadSpec(saved: string | null): CarSpec {
   return spec;
 }
 
-/** Bảng F2: kéo là xe đổi ngay, tự nhớ cho lần sau. */
+/** Bảng F2: kéo là xe đổi ngay; bấm Lưu thì lần sau mở game vẫn còn. */
 export class TunePanel {
   static storedSpec(): CarSpec { return loadSpec(localStorage.getItem(STORE)); }
   private readonly root = document.createElement("div");
@@ -34,6 +35,7 @@ export class TunePanel {
     };
     const status = document.createElement("p"); status.setAttribute("role", "status");
     const all: [string, () => void][] = [
+      ["Lưu", () => { this.save(); status.textContent = "Đã lưu, lần sau mở game vẫn dùng"; }],
       ["Về mặc định", () => { Object.assign(spec, structuredClone(SPORT_CAR)); localStorage.removeItem(STORE); this.refresh(); onChange(); status.textContent = "Đã về mặc định"; }],
       ["Chép thông số đã đổi", () => { copy().then((text) => { status.textContent = text; }, () => { status.textContent = "Trình duyệt không cho chép"; }); }],
       ...buttons,
@@ -44,19 +46,21 @@ export class TunePanel {
       bar.append(button);
     }
     this.root.append(bar, status);
-    for (const { title, rows } of TUNE_GROUPS) {
-      const heading = document.createElement("h2"); heading.textContent = title;
-      this.root.append(heading);
-      for (const { key, label, min, max, step } of rows) {
-        const line = document.createElement("label"), name = document.createElement("span"), value = document.createElement("output"), slider = document.createElement("input");
-        name.textContent = label;
-        Object.assign(slider, { type: "range", min: String(min), max: String(max), step: String(step) });
+    for (const { title, folded, rows } of TUNE_GROUPS) {
+      const group = document.createElement("details"), heading = document.createElement("summary");
+      group.open = !folded; heading.textContent = title;
+      heading.addEventListener("click", () => heading.blur());
+      group.append(heading); this.root.append(group);
+      for (const { key, label, hint, min, max, step, toggle } of rows) {
+        const line = document.createElement("label"), name = document.createElement("span"), value = document.createElement("output"), slider = document.createElement("input"), help = document.createElement("small");
+        name.textContent = label; help.textContent = hint; line.dataset.key = key;
+        if (toggle) { slider.type = "checkbox"; line.classList.add("toggle"); } else Object.assign(slider, { type: "range", min: String(min), max: String(max), step: String(step) });
         const digits = (String(step).split(".")[1] ?? "").length;
-        const show = () => { slider.value = String(spec[key]); value.textContent = spec[key].toFixed(digits); line.classList.toggle("changed", spec[key] !== SPORT_CAR[key]); };
-        slider.addEventListener("input", () => { spec[key] = Number(slider.value); show(); this.save(); onChange(); });
+        const show = () => { if (toggle) slider.checked = spec[key] === 1; else slider.value = String(spec[key]); value.textContent = toggle ? (spec[key] ? "Bật" : "Tắt") : spec[key].toFixed(digits).replace(".", ","); line.classList.toggle("changed", spec[key] !== SPORT_CAR[key]); };
+        slider.addEventListener("input", () => { spec[key] = toggle ? Number(slider.checked) : Number(slider.value); show(); onChange(); status.textContent = "Đang thử, bấm Lưu để giữ lại"; });
         slider.addEventListener("change", () => slider.blur());
-        line.append(name, value, slider);
-        this.root.append(line);
+        line.append(name, value, slider, help);
+        group.append(line);
         this.refreshers.push(show);
         show();
       }

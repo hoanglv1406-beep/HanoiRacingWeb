@@ -50,16 +50,20 @@
       }
       #tune header { display: flex; justify-content: space-between; align-items: baseline; }
       #tune header b { font-size: 17px; }
-      #tune h2 { margin: 16px 0 6px; font-size: 14px; }
+      #tune summary { margin: 14px 0 8px; font-size: 14px; font-weight: 700; cursor: pointer; }
+      #tune small { grid-column: 1 / -1; color: #b9bfc5; font-size: 11.5px; line-height: 1.35; }
+      #tune .toggle > :not(small) { grid-row: 1; }
+      #tune .toggle span { grid-column: 1; } #tune .toggle output { grid-column: 2; } #tune .toggle input { grid-column: 3; width: 18px; height: 18px; }
+      #tune .toggle { grid-template-columns: 1fr auto auto; column-gap: 8px; }
       #tune p { min-height: 1.4em; margin: 6px 0 0; color: #ffd08a; }
-      #tune label { display: grid; grid-template-columns: 1fr auto; row-gap: 1px; margin-bottom: 7px; }
+      #tune label { display: grid; grid-template-columns: 1fr auto; row-gap: 1px; margin-bottom: 11px; }
       #tune output { font-variant-numeric: tabular-nums; }
       #tune .changed output { color: #ffb454; font-weight: 700; }
       #tune input { grid-column: 1 / -1; width: 100%; margin: 0; accent-color: #ff9d3c; }
       #tune .buttons { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
       #tune button { padding: 6px 10px; border: 0; border-radius: 6px; background: #3a4046; color: #fff; font: inherit; cursor: pointer; }
       #tune button:hover { background: #4b535a; }
-      #tune button:focus-visible, #tune input:focus-visible { outline: 2px solid #ffb454; outline-offset: 2px; }
+      #tune button:focus-visible, #tune input:focus-visible, #tune summary:focus-visible { outline: 2px solid #ffb454; outline-offset: 2px; }
     </style>
   </head>
   <body>

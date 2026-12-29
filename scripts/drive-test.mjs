@@ -85,12 +85,13 @@ async function keys(page) {
   await page.keyboard.press("KeyF"); await wait(200); check("F quay về lái xe", (await state()).driving);
 
   await page.keyboard.press("F2");
-  const slide = (value) => page.evaluate((v) => { const input = [...document.querySelectorAll("#tune label")].find((l) => l.textContent.startsWith("Sức mạnh máy")).querySelector("input"); input.value = v; input.dispatchEvent(new Event("input", { bubbles: true })); return localStorage.getItem("hanoi-racing.sport"); }, value);
+  const slide = (value) => page.evaluate((v) => { const input = [...document.querySelectorAll("#tune label")].find((l) => l.textContent.startsWith("Sức mạnh máy")).querySelector("input"); input.value = v; input.dispatchEvent(new Event("input", { bubbles: true })); const early = localStorage.getItem("hanoi-racing.sport.2"); [...document.querySelectorAll("#tune button")].find((el) => el.textContent === "Lưu").click(); return early === null ? localStorage.getItem("hanoi-racing.sport.2") : "lưu khi chưa bấm"; }, value);
+  await page.screenshot({ path: `${OUT}/bang-f2.png` });
   const saved = await slide("0.3");
   await place(40); await page.keyboard.down("KeyW"); const weak = await record("s.kmh >= 60"); await page.keyboard.up("KeyW");
-  check("F2 chỉnh xe có tác dụng ngay và được nhớ", saved?.includes("0.3") && weak.at(-1)[0] > 3, `máy yếu: 0-60 mất ${weak.at(-1)[0].toFixed(1)} giây`);
+  check("F2 chỉnh xe có tác dụng ngay, bấm Lưu thì được nhớ", saved?.includes("0.3") && weak.at(-1)[0] > 3, `máy yếu: 0-60 mất ${weak.at(-1)[0].toFixed(1)} giây`);
   await page.evaluate(() => [...document.querySelectorAll("#tune button")].find((el) => el.textContent === "Về mặc định").click());
-  check("Về mặc định xóa thông số đã lưu", await page.evaluate(() => localStorage.getItem("hanoi-racing.sport") === null));
+  check("Về mặc định xóa thông số đã lưu", await page.evaluate(() => localStorage.getItem("hanoi-racing.sport.2") === null));
   await page.keyboard.press("F2");
 
   await place(40);
@@ -157,25 +158,25 @@ async function impacts(page) {
   const hard = await wall; check("Đâm nhà: ghi nhận va, có tia lửa, camera rung, mất tốc độ", hard.hits > 0 && hard.particles > 5 && hard.shake > 0.02 && hard.lowest < 25, text(hard));
   const climb = crash(100, -Math.PI / 3, 50, 1500); await wait(700 + 620); await page.screenshot({ path: `${OUT}/via-he.png` });
   const kerb = await climb; check("Leo vỉa hè: có bụi, xe nhấc lên, camera rung nhẹ hơn đâm nhà", kerb.hits > 0 && kerb.particles > 2 && kerb.rise > 0.1 && kerb.shake < hard.shake, text(kerb));
-  await page.evaluate(() => { const row = [...document.querySelectorAll("#tune label")].find((l) => l.textContent.startsWith("Rung camera")).querySelector("input"); if (row.type === "checkbox") row.checked = false; else row.value = 0; row.dispatchEvent(new Event("input", { bubbles: true })); });
+  await page.evaluate(() => { const row = [...document.querySelectorAll("#tune label")].find((l) => l.dataset.key === "shake").querySelector("input"); if (row.type === "checkbox") row.checked = false; else row.value = 0; row.dispatchEvent(new Event("input", { bubbles: true })); });
   const calm = await crash(1300, -Math.PI / 3, 60, 1300); check("Tắt rung camera có tác dụng", calm.hits > 0 && calm.shake < hard.shake * 0.7, text(calm));
   await page.evaluate(() => [...document.querySelectorAll("#tune button")].find((el) => el.textContent === "Về mặc định").click());
 
   // Drift liên tục để có nhiều khói và vệt lốp nhất, đo khung hình.
   // Lượt đầu để chụp ảnh; các lượt sau xen kẽ hiện và ẩn hiệu ứng để so công bằng. Bỏ 0,4 giây đầu vì vừa đặt xe sang chỗ khác.
-  const slow = { on: [], off: [] }; let peak = 0, marks = 0, calls = 0, turn = 0;
+  const slow = { on: [], off: [] }, drifts = []; let peak = 0, marks = 0, calls = 0, turn = 0;
   for (const s of [0, 60, 60, 60, 60, 60, 60]) {
     const on = turn++ % 2 === 0 || s === 0; await page.evaluate((v) => window.__drive.effects(v), on);
     await page.evaluate((v) => window.__drive.placeOnLoop(v, 0, 60), s); await page.keyboard.down("KeyA"); await page.keyboard.down("Space");
-    const run = page.evaluate(() => new Promise((done) => { const times = [], begin = performance.now(); let last = begin, peak = 0, marks = 0, calls = 0, slip = 0; const tick = (now) => { const v = window.__drive.state(); if (now - begin > 400) times.push(now - last); last = now; peak = Math.max(peak, v.particles); marks = v.skids; slip = Math.max(slip, Math.abs(v.slip)); calls = Math.max(calls, window.__view.stats().calls); if (now - begin > 2600) done({ times: times.slice(2), peak, marks, calls, slip }); else requestAnimationFrame(tick); }; requestAnimationFrame(tick); }));
+    const run = page.evaluate(() => new Promise((done) => { const times = [], begin = performance.now(); let last = begin, before = begin, peak = 0, marks = 0, calls = 0, held = 0, best = 0; const tick = (now) => { const v = window.__drive.state(); if (now - begin > 400) times.push(now - last); last = now; peak = Math.max(peak, v.particles); marks = v.skids; const angle = Math.abs(v.slip) * 57.3; held = angle >= 20 && angle <= 40 ? held + now - before : 0; before = now; best = Math.max(best, held); calls = Math.max(calls, window.__view.stats().calls); if (now - begin > 2600) done({ times: times.slice(2), peak, marks, calls, best }); else requestAnimationFrame(tick); }; requestAnimationFrame(tick); }));
     await wait(420); await page.keyboard.up("Space"); await page.keyboard.down("KeyW"); await wait(900);
     if (s === 0) await page.screenshot({ path: `${OUT}/khoi.png` });
-    const r = await run; if (s) slow[on ? "on" : "off"].push(...r.times); peak = Math.max(peak, r.peak); marks = r.marks; calls = Math.max(calls, r.calls);
+    const r = await run; if (s) slow[on ? "on" : "off"].push(...r.times); peak = Math.max(peak, r.peak); marks = r.marks; drifts.push(+(r.best / 1000).toFixed(1)); calls = Math.max(calls, r.calls);
     await page.keyboard.up("KeyW"); await page.keyboard.up("KeyA");
   }
   await page.evaluate(() => window.__drive.effects(true));
   const mean = (l) => l.reduce((p, q) => p + q, 0) / l.length, rate = (l) => { l.sort((x, y) => y - x); return { fps: +(1000 / mean(l)).toFixed(1), low1: +(1000 / mean(l.slice(0, Math.ceil(l.length / 100)))).toFixed(1), frames: l.length }; };
-  report.smoke = { ...rate(slow.on), without: rate(slow.off), peak, marks, calls };
+  report.smoke = { ...rate(slow.on), without: rate(slow.off), peak, marks, calls, "giữ 20-40 độ mỗi lượt (giây)": drifts };
   check("Khói và vệt lốp khi drift, có giới hạn", peak > 15 && peak <= 220 && marks > 20 && marks <= 700, `${peak} hạt, ${marks} ô vệt`);
   check("Khói và vệt lốp không kéo tụt FPS", report.smoke.fps >= 60 && report.smoke.fps >= report.smoke.without.fps * 0.9 && report.smoke.low1 >= report.smoke.without.low1 * 0.8, `${report.smoke.fps}, 1% low ${report.smoke.low1}; ẩn hiệu ứng: ${report.smoke.without.fps}, ${report.smoke.without.low1}`);
   await state();
@@ -209,12 +210,14 @@ async function laps(page) {
     });
   });
   report.memoryLaps = [];
+  const heart = setInterval(() => { page.evaluate(() => { const s = window.__drive.state(); return `${document.visibilityState}, ${s.driving ? "lái" : "bay"}, mét ${s.travelled}, ${s.kmh.toFixed(0)} km/h, lệch ${s.offset.toFixed(1)} m, ${window.__log.times.length} khung hình`; }).then((text) => console.error(new Date().toLocaleTimeString(), text), (e) => console.error("không trả lời:", e.message)); }, 15000);
   for (let lap = 1; lap <= 3; lap += 1) {
     await page.waitForFunction((n) => window.__log.lapAt.length >= n || window.__log.done, { timeout: 290000, polling: 500 }, lap);
     report.memoryLaps.push(await memory(page));
     await page.screenshot({ path: `${OUT}/vong-${lap}.png` });
     await page.evaluate((mode) => window.__drive.camera(mode), lap % 3); // mỗi vòng một camera
   }
+  clearInterval(heart);
   report.laps = await page.evaluate(() => {
     const { times, error, lapAt, still, ...rest } = window.__log;
     const mean = (list) => list.reduce((a, b) => a + b, 0) / list.length, slow = [...times].sort((a, b) => b - a), off = [...error].sort((a, b) => a - b);
@@ -237,7 +240,9 @@ try {
   server = await preview({ preview: { port: 5195 }, logLevel: "warn" });
   browser = await puppeteer.launch({
     executablePath: "C:/Program Files/Google/Chrome/Application/chrome.exe", headless: false, protocolTimeout: 300000,
-    defaultViewport: { width: 1920, height: 1080 }, args: ["--window-size=1940,1180", "--no-first-run", "--force_high_performance_gpu"],
+    defaultViewport: { width: 1920, height: 1080 }, args: ["--window-size=1940,1180", "--no-first-run", "--force_high_performance_gpu",
+      // Cửa sổ bị ứng dụng khác che thì Chrome ngừng vẽ, bài đo sẽ treo.
+      "--disable-features=CalculateNativeWinOcclusion", "--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-background-timer-throttling"],
   });
   const page = await browser.newPage();
   page.on("console", (m) => { if (["error", "warn"].includes(m.type())) problems.push(`${m.type()}: ${m.text()}`); });
