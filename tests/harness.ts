@@ -34,6 +34,12 @@ export function flatPad(change: Partial<CarSpec> = {}) {
   return { world, car, run };
 }
 
+/** Cho xe chạy ngay ở tốc độ này theo hướng mũi xe, khỏi phải lấy đà. */
+export function launch(car: Vehicle, kmh: number): void {
+  const { heading } = car, v = kmh / 3.6;
+  car.body.setLinvel({ x: Math.sin(heading) * v, y: 0, z: Math.cos(heading) * v }, true);
+}
+
 /** Mặt đất của mọi ô, giải nén từ đúng các GLB mà game tải. */
 export async function loadGround(): Promise<(file: string) => GroundMesh> {
   await MeshoptDecoder.ready;

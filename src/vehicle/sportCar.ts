@@ -12,16 +12,19 @@ export interface CarSpec {
   rideHz: number; damping: number; travel: number;
   /** Nhân với độ nghiêng khi cua và độ chúi khi ga, phanh. 1 là đúng vật lý. */
   rollGain: number; pitchGain: number;
-  /** Độ bám (hệ số ma sát) và góc trượt đạt đỉnh (độ). `slideGrip` là phần bám còn lại khi đã trượt hẳn. */
+  /** Bám ngang trước, sau (hệ số ma sát) và góc trượt đạt đỉnh (độ). `slideGrip` là phần bám còn lại khi đã trượt hẳn. */
   frontGrip: number; rearGrip: number; peakSlip: number; slideGrip: number;
-  /** Phanh tay: độ bám ngang còn lại của bánh sau, lực hãm (N). */
-  handbrakeGrip: number; handbrakeForce: number;
-  /** Đạp ga khi đang trượt làm bánh sau mất thêm bao nhiêu bám, để giữ được drift. */
+  /** Bám dọc khi ga và phanh. Bánh chở nặng gấp đôi thì hệ số bám giảm `loadSensitivity`. */
+  traction: number; loadSensitivity: number;
+  /** Phanh tay: phần bám ngang còn lại của bánh sau, lực hãm (N), số giây để hồi bám sau khi nhả. */
+  handbrakeGrip: number; handbrakeForce: number; gripRecovery: number;
+  /** Khi đuôi đã văng, lực kéo lấy đi bao nhiêu phần bám ngang của bánh sau (0..1): lớn thì ga giữ drift dễ hơn. */
   powerSlide: number;
   /** Đánh lái (độ), tốc độ (km/h) mà góc lái giảm còn một nửa, tốc độ xoay vô lăng (độ/giây). */
   steerLow: number; steerHigh: number; steerFade: number; steerSpeed: number; steerReturn: number;
-  /** Tự trả lái ngược khi văng đuôi, 0 là tắt. Hãm xoay vòng khi văng quá đà. */
-  counterSteer: number; spinDamping: number;
+  /** Trợ lái drift: `assist` 1 là bật, 0 là tắt cả hai phần: tự trả lái ngược, hãm xoay vòng khi văng quá đà. */
+  assist: number;
+    counterSteer: number; spinDamping: number;
   /** Phanh: lực tối đa (N), phần dành cho bánh trước. */
   brakeForce: number; brakeBias: number;
   /** Động cơ: mô-men (Nm) theo vòng tua, vòng tua tối đa. */
@@ -39,11 +42,12 @@ export const SPORT_CAR: CarSpec = {
   wheelRadius: 0.384, halfTrack: 0.98, frontAxle: 1.485, rearAxle: 1.314,
   rideHz: 1.9, damping: 0.42, travel: 0.13,
   rollGain: 2, pitchGain: 1.5,
-  frontGrip: 1.12, rearGrip: 1.16, peakSlip: 7, slideGrip: 0.85,
-  handbrakeGrip: 0.55, handbrakeForce: 5200,
-  powerSlide: 0.22,
-  steerLow: 33, steerHigh: 5, steerFade: 52, steerSpeed: 95, steerReturn: 170,
-  counterSteer: 0.8, spinDamping: 5,
+  frontGrip: 0.98, rearGrip: 1.07, peakSlip: 7, slideGrip: 0.74,
+  traction: 1.2, loadSensitivity: 0.12,
+  handbrakeGrip: 0.25, handbrakeForce: 6500, gripRecovery: 0.4,
+  powerSlide: 1,
+  steerLow: 33, steerHigh: 5, steerFade: 40, steerSpeed: 95, steerReturn: 220,
+  assist: 1, counterSteer: 0.8, spinDamping: 4,
   brakeForce: 19500, brakeBias: 0.6,
   torqueCurve: [[0, 250], [1000, 320], [2500, 450], [4500, 520], [6000, 510], [7200, 455], [8000, 380]],
   torqueScale: 1, idleRpm: 950, redline: 7800, engineBrake: 0.09,
@@ -70,7 +74,11 @@ export const TUNE_GROUPS: { title: string; rows: TuneRow[] }[] = [
     { key: "slideGrip", label: "Bám còn lại khi trượt", min: 0.4, max: 1, step: 0.01 },
     { key: "handbrakeGrip", label: "Bám khi kéo phanh tay", min: 0.1, max: 1, step: 0.01 },
     { key: "handbrakeForce", label: "Lực phanh tay (N)", min: 0, max: 15000, step: 100 },
-    { key: "powerSlide", label: "Trượt khi đạp ga", min: 0, max: 0.6, step: 0.01 },
+    { key: "gripRecovery", label: "Hồi bám sau phanh tay (s)", min: 0, max: 1.5, step: 0.05 },
+    { key: "powerSlide", label: "Trượt khi đạp ga", min: 0, max: 1, step: 0.01 },
+    { key: "traction", label: "Bám khi ga và phanh", min: 0.4, max: 2, step: 0.01 },
+    { key: "loadSensitivity", label: "Mất bám khi dồn tải", min: 0, max: 0.4, step: 0.01 },
+    { key: "assist", label: "Trợ lái drift (0 tắt, 1 bật)", min: 0, max: 1, step: 1 },
     { key: "counterSteer", label: "Tự trả lái", min: 0, max: 1, step: 0.05 },
     { key: "spinDamping", label: "Chống xoay vòng", min: 0, max: 12, step: 0.1 },
   ] },

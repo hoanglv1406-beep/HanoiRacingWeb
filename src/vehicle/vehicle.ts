@@ -3,28 +3,22 @@ import * as THREE from "three";
 import { CAR_GROUPS, WHEEL_RAY } from "../world/colliders";
 import { Drivetrain } from "./drivetrain";
 import type { CarSpec } from "./sportCar";
+import { loadGrip, sideShare, tireCurve } from "./tires";
 
 export interface Controls { throttle: number; brake: number; /** -1 phải .. 1 trái */ steer: number; handbrake: boolean }
 export const NO_INPUT: Readonly<Controls> = { throttle: 0, brake: 0, steer: 0, handbrake: false };
 
 const GRAVITY = 9.81, AIR = 1.2, DEG = Math.PI / 180;
 const SPRING_LENGTH = 0.32;
-/** Đo thật từ Rapier 0.21: xung ngang mỗi bánh = 0,2 x khối lượng xe x vận tốc ngang x "stiffness". */
-const RAPIER_SIDE = 0.2;
-/** Trên mức này bốn bánh cộng lại sẽ sửa quá đà và rung. */
-const MAX_SIDE_STIFFNESS = 0.6;
-/** Đủ lớn để Rapier không cắt lực lần nữa: giới hạn bám đã tính ở đây. */
-const NO_CLIP = 6;
+/** Tải mỗi bánh dùng để tính bám không vượt chừng này trọng lượng xe, để cú xóc không tạo ra lực bám vô lý. */
+const MAX_LOAD = 0.62;
+/** Xung mỗi bánh không quá mức làm vận tốc tại đó về 0 (tính theo khối lượng xe), để bốn bánh cộng lại không sửa quá đà. */
+const STOP_SHARE = 0.2;
 /** sin của góc nghiêng (khoảng 9 độ) mà từ đó xe được kéo về thăng bằng. */
 const UPRIGHT_FROM = 0.15;
 
 const clamp = THREE.MathUtils.clamp;
 const smooth = THREE.MathUtils.smoothstep;
-
-/** Phần bám ngang theo góc trượt (lấy góc đỉnh làm đơn vị): tăng tới 1 rồi giảm dần còn `slide`. */
-export function tireCurve(slip: number, slide: number): number {
-  return slip < 1 ? Math.sin(slip * Math.PI / 2) : 1 + (slide - 1) * smooth(slip, 1, 4);
-}
 
 /** Góc lái tối đa (radian) giảm dần khi chạy nhanh. */
 export function steerLimit(spec: Pick<CarSpec, "steerLow" | "steerHigh" | "steerFade">, speed: number): number {
@@ -32,7 +26,11 @@ export function steerLimit(spec: Pick<CarSpec, "steerLow" | "steerHigh" | "steer
   return (spec.steerHigh + (spec.steerLow - spec.steerHigh) * t) * DEG;
 }
 
-export interface WheelState { x: number; z: number; front: boolean; load: number; slip: number; length: number; spin: number; contact: boolean; locked: boolean }
+export interface WheelState { x: number; z: number; front: boolean; load: number; slip: number; length: number; spin: number; contact: boolean; locked: boolean;
+  /** Vận tốc lốp quét trên mặt đường (m/s): 0 là lăn êm. Dùng cho khói, vệt lốp, tiếng rít. */
+  scrub: number;
+  /** Chỗ bánh chạm đất, tọa độ game. */
+  readonly point: THREE.Vector3 }
 
 /** Tư thế xe tại một bước vật lý, để nội suy giữa hai bước. */
 export class Pose {
@@ -55,7 +53,7 @@ export class Pose {
   }
 }
 
-/** Xe raycast của Rapier. Gốc thân xe nằm trên mặt đất, giữa xe; +z là mũi. */
+/** Rapier dò tia bánh xe và tính giảm xóc; lực lốp tự tính ở đây. Gốc thân xe nằm trên mặt đất, giữa xe; +z là mũi. */
 export class Vehicle {
   readonly body: RAPIER.RigidBody;
   readonly drivetrain: Drivetrain;
@@ -68,10 +66,14 @@ export class Vehicle {
   /** Góc giữa hướng mũi xe và hướng chạy (radian), dương là đang trôi sang trái. */
   slipAngle = 0;
   reversing = false;
+  /** 1 khi đang kéo phanh tay, giảm dần về 0 sau khi nhả: bánh sau hồi bám từ từ. */
+  handbrakeHold = 0;
   braking = false;
   /** Khi đứng yên bánh cách điểm gắn chừng này; chênh lệch với giá trị này là độ nén. */
   readonly restLength = [0, 0, 0, 0];
   private readonly controller: RAPIER.DynamicRayCastVehicleController;
+  /** Tải mỗi bánh khi đứng yên (N). */
+  private readonly normalLoad = [0, 0, 0, 0];
   private readonly spin = new THREE.Vector3();
   private readonly inverse = new THREE.Quaternion();
   private readonly rotation = new THREE.Quaternion();
@@ -92,7 +94,7 @@ export class Vehicle {
     this.controller.setIndexForwardAxis = 2;
     this.wheels = [[1, true], [-1, true], [1, false], [-1, false]].map(([side, front]) => ({
       x: (side as number) * spec.halfTrack, z: front ? spec.frontAxle : -spec.rearAxle, front: front as boolean,
-      load: 0, slip: 0, length: SPRING_LENGTH, spin: 0, contact: false, locked: false,
+      load: 0, slip: 0, length: SPRING_LENGTH, spin: 0, contact: false, locked: false, scrub: 0, point: new THREE.Vector3(),
     }));
     for (const { x, z } of this.wheels) {
       this.controller.addWheel({ x, y: 0.6, z }, { x: 0, y: -1, z: 0 }, { x: -1, y: 0, z: 0 }, SPRING_LENGTH, spec.wheelRadius);
@@ -112,13 +114,16 @@ export class Vehicle {
       const share = (wheel.front ? spec.rearAxle + spec.massForward : spec.frontAxle - spec.massForward) / base;
       const sag = GRAVITY * share / (2 * stiffness);
       this.restLength[i] = SPRING_LENGTH - sag;
+      this.normalLoad[i] = mass * GRAVITY * share / 2;
       controller.setWheelChassisConnectionPointCs(i, { x: wheel.x, y: spec.wheelRadius + SPRING_LENGTH - sag, z: wheel.z });
       controller.setWheelSuspensionStiffness(i, stiffness);
       controller.setWheelSuspensionCompression(i, spec.damping * omega / 2);
       controller.setWheelSuspensionRelaxation(i, spec.damping * omega / 2 * 1.15);
       controller.setWheelMaxSuspensionTravel(i, sag + spec.travel);
       controller.setWheelMaxSuspensionForce(i, mass * GRAVITY * 2.5);
-      controller.setWheelFrictionSlip(i, NO_CLIP);
+      // Rapier không tính ma sát lốp: mọi lực dọc và ngang do step() đặt.
+      controller.setWheelFrictionSlip(i, 0);
+      controller.setWheelSideFrictionStiffness(i, 0);
     });
   }
 
@@ -128,7 +133,7 @@ export class Vehicle {
     this.body.setRotation({ x: 0, y: Math.sin(heading / 2), z: 0, w: Math.cos(heading / 2) }, true);
     this.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
     this.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
-    this.steer = 0;
+    this.steer = 0; this.handbrakeHold = 0;
     this.drivetrain.reset();
     this.wheels.forEach((wheel, i) => { wheel.length = this.restLength[i]!; wheel.load = this.spec.mass * GRAVITY / 4; wheel.contact = false; });
     this.capture();
@@ -164,60 +169,63 @@ export class Vehicle {
     const rear = this.wheels[2]!, other = this.wheels[3]!;
     const drive = this.drivetrain.step(dt, velocity.z, input.handbrake ? 0 : throttle, this.reversing, rear.contact || other.contact);
     const holding = speed < 0.4 && throttle < 0.02;
+    this.handbrakeHold = input.handbrake ? 1 : Math.max(0, this.handbrakeHold - dt / Math.max(spec.gripRecovery, 0.02));
 
+    controller.updateVehicle(dt, undefined, WHEEL_RAY);
+    let contacts = 0;
     this.wheels.forEach((wheel, i) => {
+      wheel.contact = controller.wheelIsInContact(i);
+      wheel.load = Math.min(controller.wheelSuspensionForce(i) ?? 0, spec.mass * GRAVITY * MAX_LOAD);
+      wheel.length = wheel.contact ? controller.wheelSuspensionLength(i)! : SPRING_LENGTH;
+      wheel.locked = !wheel.front && input.handbrake && speed > 0.5;
       const angle = wheel.front ? this.steer : 0, cos = Math.cos(angle), sin = Math.sin(angle);
+      controller.setWheelSteering(i, angle);
       // Vận tốc chỗ bánh chạm đất, theo trục xe rồi theo hướng lăn của bánh.
       const vx = velocity.x + spin.y * (wheel.z - spec.massForward) + spin.z * spec.massHeight;
       const vz = velocity.z - spin.y * wheel.x - spin.x * spec.massHeight;
       const roll = vx * sin + vz * cos, side = vx * cos - vz * sin;
-      const slip = Math.atan2(Math.abs(side), Math.max(Math.abs(roll), 2.5)) / (spec.peakSlip * DEG);
-      wheel.slip = wheel.contact ? slip : 0;
-      const lateral = tireCurve(slip, spec.slideGrip);
+      if (!wheel.contact) { wheel.slip = 0; wheel.scrub = 0; if (!wheel.locked) wheel.spin += roll / spec.wheelRadius * dt; return; }
+      contacts += 1;
+      wheel.point.copy(controller.wheelContactPoint(i) as THREE.Vector3);
 
-      const grip = wheel.front ? spec.frontGrip : spec.rearGrip, most = grip * wheel.load;
-      let pull = 0, hold = 0, cornering = 1;
-      wheel.locked = false;
-      if (!wheel.front && input.handbrake) {
-        hold = Math.min(spec.handbrakeForce / 2, most);
-        cornering = spec.handbrakeGrip;
-        wheel.locked = speed > 0.5;
-      } else if (brake > 0.05) {
-        hold = Math.min(brake * spec.brakeForce * (wheel.front ? spec.brakeBias : 1 - spec.brakeBias) / 2, most * 0.97); // ABS
-        cornering = Math.sqrt(1 - (0.72 * hold / Math.max(most, 1)) ** 2);
+      const slip = Math.atan2(Math.abs(side), Math.max(Math.abs(roll), 2.5)) / (spec.peakSlip * DEG);
+      wheel.slip = slip;
+      const curve = tireCurve(slip, spec.slideGrip), grip = wheel.load * loadGrip(wheel.load, this.normalLoad[i]!, spec.loadSensitivity);
+      const along = spec.traction * grip;
+      let across = (wheel.front ? spec.frontGrip : spec.rearGrip) * grip * curve;
+      let pull = 0, hold = 0, wheelspin = 0;
+      if (wheel.locked) hold = Math.min(spec.handbrakeForce / 2, along * 0.9);
+      else if (brake > 0.05) {
+        hold = Math.min(brake * spec.brakeForce * (wheel.front ? spec.brakeBias : 1 - spec.brakeBias) / 2, along * 0.97); // ABS
+        across *= sideShare(0.72 * hold / Math.max(along, 1));
       } else if (!wheel.front) {
-        // Chống trượt ga: phần bám đang dùng để ôm cua thì không dành cho kéo.
-        const room = most * Math.sqrt(1 - (0.88 * lateral) ** 2) * 0.98;
+        // Bám đường thì chống trượt ga chừa phần cho ôm cua; đuôi đã văng thì để máy kéo bánh trượt, nhờ vậy ga giữ được drift.
+        const sliding = smooth(slip, 1, 2), room = along * (0.98 * sideShare(0.88 * curve) * (1 - sliding) + 0.78 * sliding);
         pull = clamp(drive / 2, -room, room);
-        cornering = Math.sqrt(1 - (0.6 * pull / Math.max(most, 1)) ** 2) * (1 - spec.powerSlide * throttle * smooth(slip, 1, 2.2));
+        across *= sideShare((0.6 + (spec.powerSlide - 0.6) * sliding) * Math.abs(pull) / Math.max(along, 1));
+        wheelspin = sliding * smooth(Math.abs(drive) / 2 / Math.max(along, 1), 0.5, 1.2) * 6;
         if (pull === 0) hold = spec.engineBrake * spec.mass * GRAVITY / 2 * Math.min(1, this.drivetrain.rpm / spec.redline);
       }
-      if (holding) hold = Math.max(hold, spec.mass);
+      if (!wheel.front) across *= 1 + (spec.handbrakeGrip - 1) * this.handbrakeHold;
+      if (holding) { hold = Math.max(hold, spec.mass * 2); across = Math.max(across, grip); }
+      wheel.scrub = Math.max(wheel.locked ? Math.hypot(roll, side) : 0, slip > 1 ? Math.abs(side) : 0, wheelspin);
 
-      controller.setWheelSteering(i, angle);
-      controller.setWheelEngineForce(i, pull);
-      controller.setWheelBrake(i, pull === 0 ? hold * dt : 0);
-      const wanted = most * lateral * cornering * dt;
-      const stiffness = holding ? MAX_SIDE_STIFFNESS : Math.min(wanted / (RAPIER_SIDE * spec.mass * Math.max(Math.abs(side), 1e-3)), MAX_SIDE_STIFFNESS);
-      controller.setWheelSideFrictionStiffness(i, stiffness);
-      if (!wheel.locked) wheel.spin += roll / spec.wheelRadius * dt;
+      const stop = STOP_SHARE * spec.mass;
+      const forward = pull * dt - Math.sign(roll) * Math.min(hold * dt, stop * Math.abs(roll));
+      const sideways = -Math.sign(side) * Math.min(across * dt, stop * Math.abs(side));
+      this.push.set(forward * sin + sideways * cos, 0, forward * cos - sideways * sin).applyQuaternion(this.rotation);
+      body.applyImpulseAtPoint(this.push, wheel.point, true);
+      if (!wheel.locked) wheel.spin += (roll + Math.sign(drive) * wheelspin) / spec.wheelRadius * dt;
     });
 
-    controller.updateVehicle(dt, undefined, WHEEL_RAY);
-
-    // Rapier chỉ tính 10% mô-men nghiêng của lực ngang; trả lại phần còn thiếu để thân xe nghiêng đúng vật lý.
-    let sideways = 0, contacts = 0;
-    this.wheels.forEach((wheel, i) => {
-      wheel.contact = controller.wheelIsInContact(i);
-      wheel.load = Math.min(controller.wheelSuspensionForce(i) ?? 0, spec.mass * GRAVITY * 1.5);
-      wheel.length = wheel.contact ? controller.wheelSuspensionLength(i)! : SPRING_LENGTH;
-      contacts += wheel.contact ? 1 : 0;
-      sideways += Math.cos(wheel.front ? this.steer : 0) * (controller.wheelSideImpulse(i) ?? 0);
-    });
-    // Trục bánh là -x: lực đẩy sang phải làm thân nghiêng sang trái.
-    this.turn.set(0, 0, -sideways * 0.9 * spec.massHeight);
+    this.turn.set(0, 0, 0);
     // Hãm bớt khi văng đuôi quá đà, để drift cứu được bằng bàn phím.
-    if (contacts > 0) this.turn.y = -spin.y * spec.spinDamping * smooth(Math.abs(this.slipAngle) / DEG, 8, 40) * spec.mass * 1.5 * dt;
+    if (contacts > 0) this.turn.y = -spin.y * spec.assist * spec.spinDamping * smooth(Math.abs(this.slipAngle) / DEG, 8, 40) * spec.mass * 1.5 * dt;
+    // Lúc thoát drift, mũi xe quật ngược về nhanh hơn mức lốp chịu được thì hãm lại, để đuôi không văng sang phía kia.
+    if (contacts > 0 && spin.y * this.slipAngle > 0) {
+      const extra = Math.max(0, Math.abs(spin.y) - GRAVITY * spec.rearGrip / Math.max(speed, 5));
+      this.turn.y -= Math.sign(spin.y) * extra * Math.min(1, spec.assist * spec.spinDamping * 2.5 * dt) * spec.mass * 1.5;
+    }
     // Kéo thân xe về thăng bằng khi nghiêng quá mức mà hệ treo tự tạo ra được.
     const lean = this.arm.set(1, 0, 0).applyQuaternion(this.rotation).y;
     if (Math.abs(lean) > UPRIGHT_FROM) this.turn.z -= ((lean - Math.sign(lean) * UPRIGHT_FROM) * 45 + spin.z * 2) * spec.mass * dt;
@@ -249,8 +257,12 @@ export class Vehicle {
   private updateSteer(dt: number, input: number, speed: number): void {
     const { spec } = this, most = steerLimit(spec, speed);
     const slide = smooth(Math.abs(this.slipAngle) / DEG, 4, 10);
-    const target = clamp(input * most + this.slipAngle * spec.counterSteer * slide, -spec.steerLow * DEG, spec.steerLow * DEG);
-    const returning = Math.abs(target) < Math.abs(this.steer) || target * this.steer < 0;
+    // Không bấm gì thì trợ lái tự trả lái theo hướng xe đang trôi. Đánh lái ngược thì được bẻ quá hướng trôi một chút, đủ để đỡ đuôi xe.
+    const help = this.slipAngle * spec.assist * spec.counterSteer * slide;
+    const aim = input * this.slipAngle > 0 && slide > 0 ? help + input * Math.max(most * (1 - slide * 0.5), Math.abs(this.slipAngle) * 1.15 - Math.abs(help)) : help + input * most;
+    const target = clamp(aim, -spec.steerLow * DEG, spec.steerLow * DEG);
+    // Trả lái và đỡ đuôi xe thì vô lăng quay nhanh hơn lúc bẻ vào cua.
+    const returning = slide > 0.5 || Math.abs(target) < Math.abs(this.steer) || target * this.steer < 0;
     const rate = (returning ? spec.steerReturn : spec.steerSpeed) * DEG * dt;
     this.steer += clamp(target - this.steer, -rate, rate);
   }

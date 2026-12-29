@@ -5,7 +5,8 @@ import { loadSpec } from "../src/ui/tunePanel";
 import { stickCurve } from "../src/vehicle/driverInput";
 import { Drivetrain, torqueAt } from "../src/vehicle/drivetrain";
 import { SPORT_CAR, TUNE_GROUPS } from "../src/vehicle/sportCar";
-import { Pose, steerLimit, tireCurve } from "../src/vehicle/vehicle";
+import { tireCurve } from "../src/vehicle/tires";
+import { Pose, steerLimit } from "../src/vehicle/vehicle";
 import { flatPad } from "./harness";
 
 const DEG = Math.PI / 180;
