@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.venv/
+__pycache__/
+*.log
+# Ảnh chụp và báo cáo sinh ra khi chạy thử
+artifacts/
+# Dữ liệu bản đồ tải về, tạo lại được bằng script
+data/raw/

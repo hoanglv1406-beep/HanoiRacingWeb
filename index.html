@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" href="data:," />
+    <title>Hà Nội Racing</title>
+    <style>
+      html, body { height: 100%; margin: 0; overflow: hidden; background: #a9bccb; }
+      canvas { display: block; }
+      #status {
+        position: fixed; top: 12px; left: 12px; padding: 10px 14px; border-radius: 8px;
+        background: rgb(0 0 0 / 0.65); color: #fff; font: 14px/1.5 system-ui, sans-serif; white-space: pre-line;
+      }
+      #status[data-gpu="nvidia"] { border-left: 4px solid #5fd35f; }
+      #status:not([data-gpu="nvidia"]) { border-left: 4px solid #ff9d3c; }
+    </style>
+  </head>
+  <body>
+    <div id="status" role="status">Đang khởi động…</div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

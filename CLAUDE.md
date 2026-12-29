@@ -1,0 +1,34 @@
+# Hà Nội Racing: LUẬT DỰ ÁN
+
+Game đua xe 3D chạy trên trình duyệt máy tính, bối cảnh Hà Nội thật, hình ảnh chân thực nhất có thể, đường sá đúng bản đồ ngoài đời.
+Chỉ Claude Code làm. Kế hoạch ở `PLAN.md`, trạng thái ở `PROGRESS.md`: đọc cả hai trước khi bắt đầu.
+
+## Cách làm việc
+- Mỗi lần 1 giai đoạn, chia việc nhỏ. Mỗi việc: làm, test, chạy thử, xem lỗi console, đọc lại diff, commit, cập nhật `PROGRESS.md`.
+- Hết giai đoạn thì báo cáo rồi dừng, chờ người dùng duyệt.
+- Không báo "xong" khi chưa chạy thử. Sửa 2 lần vẫn lỗi thì dừng, nêu nguyên nhân và hướng xử lý.
+- Trả lời bằng tiếng Việt, dễ hiểu.
+- Dùng skill `threejs-game` và `free-3d-models` của mint-threejs khi phù hợp.
+
+## Bản đồ
+- Nguồn: OpenStreetMap, Overture Maps (nhà còn thiếu), Copernicus DEM GLO-30 (lọc độ cao nhà và cây). KHÔNG trích xuất hay vẽ lại từ Google Maps/Earth.
+- Tính toán ở EPSG:32648, tỉ lệ 1:1, 1 unit = 1 m, gốc tại tâm Hồ Hoàn Kiếm (khoảng 21.0288, 105.8525).
+- Đổi trục đúng sang three.js, không lật gương: x = Đông, y = cao, z = -Bắc (Bắc là -z).
+- Script Python xử lý theo ô 250 x 250 m, xuất GLB nén. Lưu thêm GeoJSON trung gian không phụ thuộc engine để sau này dùng lại cho Unreal.
+- Không bịa đường, tên phố, vị trí. Thiếu thì ghi `DATA_GAPS.md`.
+- Ghi giấy phép vào `ATTRIBUTION.md` và màn hình Credits.
+
+## Giới hạn máy (RAM 8 GB, GPU khoảng 6 GB VRAM)
+- Mục tiêu 60 FPS ở 1080p Medium. Dưới 300 draw call, dưới 1,5 triệu tam giác trong khung hình. Tab game dưới 1,5 GB RAM.
+- Dùng InstancedMesh, gộp mesh theo ô, LOD, stream ô gần xe và giải phóng ô xa. Không để rò bộ nhớ.
+- Texture KTX2, mặc định 1K, 2K cho mặt đường và xe người chơi. Tổng tải lần đầu dưới 80 MB.
+- Không chạy nhiều tiến trình nặng cùng lúc. Tắt dev server và trình duyệt test khi không dùng.
+
+## Asset
+- Ưu tiên CC0, ghi nguồn. Xe hư cấu, không dùng tên hay logo hãng thật.
+
+## Lệnh
+- `npm run dev`: chạy game để xem.
+- `npm run typecheck`, `npm test`, `npm run build`.
+- `npm run smoke -- chrome nvidia`: mở cửa sổ test, in tên GPU, FPS, lỗi console, chụp ảnh vào `artifacts/`, rồi tự tắt. Bỏ `nvidia` để kiểm tra GPU mặc định của trình duyệt. Thay `chrome` bằng `edge` để thử Edge.
+- Số đo FPS chỉ có giá trị khi kết quả ghi `"vendor": "nvidia"`.
