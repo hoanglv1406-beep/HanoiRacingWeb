@@ -78,3 +78,32 @@ describe("mạng đường", () => {
     expect(roads.nearest(-9, -14, 25)).toBeNull(); // giữa hồ
   });
 });
+
+describe("tuyến đua quanh Hồ Gươm", () => {
+  type Loop = { closed: boolean; length: number; reach: number; points: [number, number, number, number, number][]; sections: { start: number; end: number; edge: number; name: string }[] };
+  const loop = read<Loop>("race_loop.json");
+  const next = (i: number) => loop.points[(i + 1) % loop.length]!;
+
+  it("khép kín, cách đều 1 m, không gãy góc", () => {
+    expect(loop.points).toHaveLength(loop.length);
+    loop.points.forEach(([x, , z], i) => {
+      const step = Math.hypot(next(i)[0] - x, next(i)[2] - z);
+      expect(step).toBeGreaterThan(0.95);
+      expect(step).toBeLessThan(1.05);
+    });
+  });
+
+  it("ngược kim đồng hồ khi nhìn từ trên xuống, bao trọn mặt hồ", () => {
+    // x = Đông, z = Nam: diện tích theo (x, -z) dương là ngược kim đồng hồ.
+    const area = loop.points.reduce((sum, [x, , z], i) => sum + (x * -next(i)[2] - next(i)[0] * -z) / 2, 0);
+    expect(area).toBeGreaterThan(115_000);
+  });
+
+  it("đủ ba phố, trỏ đúng cạnh trong đồ thị, đủ rộng cho hai xe", () => {
+    expect(new Set(loop.sections.map((s) => s.name))).toEqual(new Set(["Phố Đinh Tiên Hoàng", "Phố Hàng Khay", "Phố Lê Thái Tổ"]));
+    expect(loop.sections[0]!.start).toBe(0);
+    expect(loop.sections.at(-1)!.end).toBe(loop.length);
+    for (const s of loop.sections) expect(graph.edges[s.edge]!.name).toBe(s.name);
+    for (const [, , , left, right] of loop.points) expect(left + right).toBeGreaterThan(6);
+  });
+});

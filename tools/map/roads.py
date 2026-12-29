@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 import shapely
-from scipy.ndimage import gaussian_filter1d
+from scipy.ndimage import gaussian_filter1d, maximum_filter1d
 from shapely import LineString, Point, Polygon, STRtree, unary_union
 from shapely.ops import substring
 
@@ -23,6 +23,7 @@ WIDTH_MINOR = {1: 4.0, 2: 6.0, 3: 9.0}
 DEFAULT_LANES = {"service": 1, "living_street": 1, "pedestrian": 1}
 FILLET = {"service": 1.5}
 DECK_HEIGHT = 5.5  # mặt cầu so với đất (ước lượng, chừa khoảng 4,8 m cho xe chui)
+CORE = 2.5  # nửa bề rộng tối thiểu quanh tim đường ở chỗ đã có mép OSM
 ABUTMENT = 2.5  # dốc thấp hơn mức này đắp đất, cao hơn thì là cầu
 
 
@@ -70,6 +71,15 @@ def ribbon(line: LineString, width: float, head: float = 0, tail: float = 0) -> 
     return unary_union(parts)
 
 
+def hug(band, r: "Road", mapped):
+    """Phần dải đường nằm trong vùng OSM đã vẽ mép thì thu về lõi hẹp, để không nới rộng hơn bản đồ."""
+    if not r.line.intersects(mapped):
+        return band
+    inside, outside = r.line.intersection(mapped), r.line.difference(mapped)
+    core = inside.buffer(min(r.width / 2, CORE), cap_style="flat", quad_segs=6)
+    return core if outside.is_empty else core.union(band.intersection(outside.buffer(r.width, cap_style="flat")))
+
+
 @dataclass
 class Network:
     roads: list[Road]
@@ -90,6 +100,13 @@ def node_degree(ways: list[Way]) -> Counter:
     return degree
 
 
+def mapped_surface(osm: Osm):
+    """Lòng đường có mép vẽ sẵn trong OSM (area:highway)."""
+    parts = [osm.polygon(w) for w in osm.ways.values() if w.tags.get("area:highway", "footway") not in ("footway", "traffic_island")]
+    # Khe dưới 30 cm giữa hai mảnh vẽ cạnh nhau là lỗi nét vẽ, không phải dải phân cách.
+    return unary_union([p for p in parts if p is not None]).buffer(0.15, join_style="mitre").buffer(-0.15, join_style="mitre")
+
+
 def build(osm: Osm, buildings: Polygon) -> Network:
     area = region().buffer(60)
     ways = [w for w in osm.ways.values()
@@ -100,10 +117,8 @@ def build(osm: Osm, buildings: Polygon) -> Network:
     junction_tree = STRtree([Point(osm.nodes[n]) for n in junction_nodes])
 
     areas = [(w.tags["area:highway"], osm.polygon(w)) for w in osm.ways.values() if "area:highway" in w.tags]
-    mapped = unary_union([p for t, p in areas if p is not None and t not in ("footway", "traffic_island")])
+    mapped = mapped_surface(osm)
     islands = unary_union([p for t, p in areas if p is not None and t == "traffic_island"])
-    # Khe dưới 30 cm giữa hai mảnh vẽ cạnh nhau là lỗi nét vẽ, không phải dải phân cách.
-    mapped = mapped.buffer(0.15, join_style="mitre").buffer(-0.15, join_style="mitre")
 
     measured = measure_widths(ways, mapped, junction_tree, len(junction_nodes))
     obstacles = STRtree(shapely.get_parts(buildings))
@@ -115,8 +130,8 @@ def build(osm: Osm, buildings: Polygon) -> Network:
     network = Network(roads, mapped=mapped)
     network.junctions = [osm.nodes[n] for n in junction_nodes]
 
-    # Mép vẽ sẵn cộng dải quanh tim: chỗ mép OSM vẽ hẹp một bên thì dải này kéo tâm mặt đường về đúng tim.
-    pieces = [mapped] + [ribbon(r.line, r.width, r.head, r.tail) for r in ground]
+    # Chỗ OSM vẽ sẵn mép đường thì theo đúng mép đó, chỉ giữ một dải hẹp quanh tim cho chắc; chỗ khác dùng dải theo bề rộng.
+    pieces = [mapped] + [hug(ribbon(r.line, r.width, r.head, r.tail), r, mapped) for r in ground]
     # Đĩa tròn bịt khe hình nêm ở chỗ hai đoạn gặp nhau dưới một góc.
     half_at = defaultdict(list)
     for r in ground:
@@ -124,7 +139,8 @@ def build(osm: Osm, buildings: Polygon) -> Network:
             half_at[n] += [r.width / 2] * (1 if i in (0, len(r.way.nodes) - 1) else 2)
     for n, halves in half_at.items():
         if len(halves) >= 2:
-            pieces.append(Point(osm.nodes[n]).buffer(sorted(halves)[-2], quad_segs=8))
+            spot = Point(osm.nodes[n])
+            pieces.append(spot.buffer(min(sorted(halves)[-2], CORE if mapped.contains(spot) else 99), quad_segs=8))
     surface = unary_union(pieces)
 
     # Bo góc vỉa hè ở giao lộ: phép đóng hình thái, chỉ giữ phần lấp nằm sát nút giao.
@@ -142,7 +158,7 @@ def build(osm: Osm, buildings: Polygon) -> Network:
     surface = surface.difference(islands.difference(lanes))
     surface = fill_slivers(surface)
     zones = unary_union([Point(osm.nodes[n]).buffer(max(half_at.get(n) or [2]) + 6) for n in junction_nodes])
-    surface = center_up(surface, ground, mapped, zones, buildings)
+    surface = center_up(surface, ground, mapped, zones, junction_tree, buildings)
 
     network.lift = DeckHeight(bridges, osm, surface)
     low, high = split_bridges(bridges, osm, network.lift)
@@ -151,23 +167,40 @@ def build(osm: Osm, buildings: Polygon) -> Network:
     return network
 
 
-def center_up(surface, ground, mapped, zones, buildings, allowed: float = 0.85):
+def center_up(surface, ground, mapped, zones, junctions, buildings, allowed: float = 0.85):
     """Chỗ mép đường OSM vẽ lệch một bên hơn mức cho phép thì nới bên hẹp ra, giữ mặt đường đúng tim."""
     boundary = surface.boundary
     shapely.prepare(mapped); shapely.prepare(zones); shapely.prepare(boundary)
     patches = []
     for r in ground:
-        for at in np.arange(1.0, r.line.length - 1, 1.0):
+        stops = np.arange(1.0, r.line.length - 1, 1.0)
+        reach, here, across = np.zeros((2, len(stops))), np.zeros((len(stops), 2)), np.zeros((len(stops), 2))
+        edge = np.zeros((2, len(stops)))
+        for i, at in enumerate(stops):
             c = r.line.interpolate(at)
-            if not mapped.contains(c) or zones.contains(c):
+            if not mapped.contains(c):
                 continue
             q = r.line.interpolate(at + 0.5)
             d = np.array([q.x - c.x, q.y - c.y]); d /= np.hypot(*d); n = np.array([-d[1], d[0]]); o = np.array([c.x, c.y])
+            here[i], across[i] = o, n
             side = [c.distance(boundary.intersection(LineString([o, o + s * n * 25]))) for s in (1, -1)]
-            if not np.isfinite(side).all() or sum(side) > 1.4 * r.width or abs(side[0] - side[1]) <= 2 * allowed:
+            if not np.isfinite(side).all() or sum(side) > 1.4 * r.width:
                 continue
-            sign = 1 if side[0] < side[1] else -1
-            patches.append(LineString([o - d, o + d]).buffer(sign * (max(side) - 2 * allowed), single_sided=True, cap_style="flat"))
+            edge[:, i] = side
+            k = int(side[0] > side[1])
+            # Gần nút mà rộng hẳn ra là miệng giao lộ loe một bên, không phải tim đường lệch (cùng quy ước với verify.py).
+            flare = sum(side) > 1.25 * r.width and junctions.query(c, predicate="dwithin", distance=30).size
+            if zones.contains(c) or abs(side[0] - side[1]) <= 2 * allowed or flare:
+                continue
+            reach[k, i] = max(side) - 2 * allowed - side[k]
+        # Nới dần trên 6 m ở hai đầu, để mép đường không thành răng cưa.
+        for k, sign in enumerate((1, -1)):
+            if len(stops) < 3 or not reach[k].any():
+                continue
+            grow = gaussian_filter1d(maximum_filter1d(reach[k], 7), 1.5)
+            for i in np.flatnonzero((grow[:-1] > 0.02) & (grow[1:] > 0.02) & (edge[k, :-1] > 0) & (edge[k, 1:] > 0)):
+                a, b = here[i], here[i + 1]
+                patches.append(Polygon([a, b, b + sign * across[i + 1] * (edge[k, i + 1] + grow[i + 1]), a + sign * across[i] * (edge[k, i] + grow[i])]).buffer(0))
     return surface.union(unary_union(patches).difference(buildings)) if patches else surface
 
 
@@ -175,13 +208,15 @@ def fill_slivers(surface):
     """Lấp đảo vụn hẹp dưới 0,8 m còn kẹt giữa các làn."""
     out = []
     for poly in shapely.get_parts(surface):
+        if poly.geom_type != "Polygon":  # vệt chạm nhau không diện tích
+            continue
         holes = [r for r in poly.interiors if not Polygon(r).buffer(-0.4).is_empty]
         out.append(Polygon(poly.exterior, holes))
     return unary_union(out)
 
 
 def measure_widths(ways, mapped, junction_tree, junction_count) -> dict:
-    """Đo bề rộng thật từ mép đường vẽ sẵn, theo (tên phố, số làn)."""
+    """Đo bề rộng thật từ mép đường vẽ sẵn: theo từng đoạn (id), và trung vị theo (tên phố, số làn) cho đoạn thiếu."""
     samples = defaultdict(list)
     boundary = mapped.boundary
     shapely.prepare(mapped)
@@ -198,6 +233,7 @@ def measure_widths(ways, mapped, junction_tree, junction_count) -> dict:
                 sides.append(p.distance(hit) if not hit.is_empty else np.nan)
             if abs(sides[0] - sides[1]) < 3:
                 samples[(w.tags.get("name"), w.tags.get("lanes"))].append(sum(sides))
+                samples[w.id, None].append(sum(sides))
     return {k: float(np.median(v)) for k, v in samples.items() if len(v) >= 5 and k[0]}
 
 
@@ -213,8 +249,8 @@ def make_road(w: Way, measured: dict, obstacles: STRtree, buildings) -> Road:
     key = (tags.get("name"), tags.get("lanes"))
     if tags.get("width", "").replace(".", "", 1).isdigit():
         width, source = float(tags["width"]), "osm_width"
-    elif key in measured:
-        width, source = measured[key], "osm_area"
+    elif (w.id, None) in measured or key in measured:
+        width, source = measured.get((w.id, None)) or measured[key], "osm_area"
     else:
         table = WIDTH_TRUNK if kind.startswith(("primary", "trunk")) else WIDTH_MAJOR if kind in MAJOR else WIDTH_MINOR
         width, source = table.get(lanes, 3.3 * lanes), "estimate"

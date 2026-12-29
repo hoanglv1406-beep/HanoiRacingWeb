@@ -6,7 +6,7 @@ Dòng ghi công rút gọn luôn hiện ở góc phải dưới màn hình game.
 | Nguồn | Dùng để | Giấy phép |
 | --- | --- | --- |
 | [OpenStreetMap](https://www.openstreetmap.org/copyright), tải 2026-12-29 | Đường, làn, chiều chạy, mép đường, vỉa hè, nhà, hồ, công viên, công trình | ODbL 1.0. © OpenStreetMap contributors |
-| [Overture Maps](https://docs.overturemaps.org/attribution/), lớp buildings | 1.507 nhà OSM còn thiếu: Google Open Buildings 1.209, Microsoft ML Buildings 298 | ODbL 1.0 (phần Google gốc CC BY 4.0) |
+| [Overture Maps](https://docs.overturemaps.org/attribution/), lớp buildings | 1.503 nhà OSM còn thiếu: Google Open Buildings 1.205, Microsoft ML Buildings 298 | ODbL 1.0 (phần Google gốc CC BY 4.0) |
 | [Copernicus DEM GLO-30](https://dataspace.copernicus.eu/) | Cao độ đất, ước lượng chiều cao nhà | © DLR e.V. 2010-2014 và © Airbus Defence and Space GmbH 2014-2018, cung cấp trong chương trình COPERNICUS của Liên minh châu Âu và ESA |
 | [Microsoft Global ML Building Footprints](https://github.com/microsoft/GlobalMLBuildingFootprints) | Chỉ để đối chiếu vị trí khi kiểm tra, không dùng để dựng map | ODbL 1.0 |
 

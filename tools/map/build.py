@@ -16,6 +16,7 @@ from shapely import LineString, Point, Polygon, STRtree, unary_union
 from shapely.ops import polygonize
 
 import landmarks
+import markings as marks
 import roads as roadnet
 from common import BUILD, GEOJSON, ORIGIN, PUBLIC, RAW, TILE, load_osm, region, tile_of, to_lonlat
 from landmarks import srgb
@@ -58,7 +59,10 @@ def surface_layers(osm, network, buildings, lake, river, area):
             line = r.line.difference(network.mapped)
             if not line.is_empty:
                 walk.append(line.buffer(r.width / 2 + extra, cap_style="flat", quad_segs=4))
-    side = unary_union(walk).union(network.mapped.buffer(2.0, quad_segs=4))
+    # Dải phân cách trồng cỏ (rộng trung bình dưới 4 m) là cỏ thật trong OSM, không để vỉa hè tự sinh phủ lên.
+    median = unary_union([p for w in ways if (w.tags.get("natural") == "grassland" or w.tags.get("landuse") == "grass")
+                          and (p := osm.polygon(w)) is not None and 2 * p.area / p.length < 4])
+    side = unary_union(walk).union(network.mapped.buffer(2.0, quad_segs=4).difference(median))
     # Bỏ các mẩu vỉa hè vụn dưới 0,6 m chen giữa nhà và lòng đường.
     side = side.buffer(-0.3).buffer(0.3, quad_segs=3).difference(water)
     paths = [LineString(w.xy).buffer(1.25, quad_segs=3) for w in ways
@@ -228,43 +232,7 @@ def bridge_deck(tiles, network, area, height, buildings):
 # ---------------------------------------------------------------- vạch sơn
 
 def markings(tiles, osm, network, area, deck, height):
-    shapes = []
-    junctions = STRtree([Point(p) for p in network.junctions])
-    arrow = [(-0.08, -1.6), (0.08, -1.6), (0.08, 0.4), (0.38, 0.4), (0, 1.6), (-0.38, 0.4), (-0.08, 0.4)]
-    for r in network.roads:
-        if r.kind not in roadnet.MAJOR or r.lanes < 2 or r.way.tags.get("lane_markings") == "no" or r.way.tags.get("junction"):
-            continue
-        lane = r.width / r.lanes
-        for at in np.arange(6, r.line.length - 5, 9.0):
-            a, b = r.line.interpolate(at), r.line.interpolate(at + 3)
-            d = np.array([b.x - a.x, b.y - a.y]); size = np.hypot(*d)
-            if size < 2:
-                continue
-            d /= size; n = np.array([-d[1], d[0]]); c = np.array([a.x, a.y])
-            if junctions.geometries[junctions.nearest(a)].distance(a) < r.width * 0.5 + 6:
-                continue
-            for k in range(1, r.lanes):
-                s = c + n * (k - r.lanes / 2) * lane
-                shapes.append((r.bridge, Polygon([s - n * 0.075, s + d * 3 - n * 0.075, s + d * 3 + n * 0.075, s + n * 0.075])))
-            # Mũi tên chiều chạy, khoảng 45 m một hàng.
-            if int(at / 9) % 5 == 1:
-                for k in range(r.lanes):
-                    forward = r.oneway or k < r.lanes / 2  # đi bên phải: làn phải (n âm) chạy xuôi
-                    s, turn = c + n * (k + 0.5 - r.lanes / 2) * lane + d * 6, 1 if forward else -1
-                    shapes.append((r.bridge, Polygon([s + n * -u * turn + d * v * turn for u, v in arrow])))
-    crossings = 0
-    for w in osm.ways.values():
-        if w.tags.get("footway") != "crossing" or w.tags.get("crossing:markings") == "no":
-            continue
-        inside = LineString(w.xy).intersection(network.surface.difference(network.ramp))
-        for part in shapely.get_parts(inside):
-            if part.geom_type != "LineString" or part.length < 3:
-                continue
-            crossings += 1
-            for at in np.arange(0.6, part.length - 0.5, 1.0):
-                a, b = part.interpolate(at - 0.1), part.interpolate(at + 0.1)
-                d = np.array([b.x - a.x, b.y - a.y]); d /= np.hypot(*d); n = np.array([-d[1], d[0]]); c = np.array([a.x, a.y])
-                shapes.append((False, Polygon([c - d * 0.25 - n * 1.5, c + d * 0.25 - n * 1.5, c + d * 0.25 + n * 1.5, c - d * 0.25 + n * 1.5])))
+    shapes, crossings, _ = marks.build(osm, network)
     white = srgb("#e4e2da")
     road = network.surface.difference(network.ramp).intersection(area).buffer(-0.05)
     for on_deck, target in ((False, road), (True, deck.union(network.ramp).intersection(area).buffer(-0.3))):
@@ -299,12 +267,15 @@ def collect_buildings(osm):
             out.append((f"r{i}", osm.multipolygon(members), tags, "osm"))
     known = STRtree([p for _, p, _, _ in out] + [osm.polygon(osm.ways[i]) for i in landmarks.OWN_FOOTPRINTS])
     from common import to_local
+    mapped = roadnet.mapped_surface(osm)
     for f in json.loads((RAW / "overture_buildings.geojson").read_text(encoding="utf-8"))["features"]:
         source = {s["dataset"] for s in f["properties"]["sources"]}
         if "OpenStreetMap" in source or f["properties"].get("is_underground"):
             continue
         g = shapely.geometry.shape(f["geometry"])
         g = shapely.transform(g, lambda c: np.column_stack(to_local(c[:, 0], c[:, 1])))
+        if g.intersection(mapped).area > 0.5 * g.area:
+            continue  # máy nhận diện nhầm xe hoặc mái che giữa lòng đường thành nhà
         near = known.query(g, predicate="intersects")
         if len(near) and unary_union(known.geometries[near]).intersection(g).area > 0.2 * g.area:
             continue
