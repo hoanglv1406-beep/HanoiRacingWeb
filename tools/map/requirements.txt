@@ -1,0 +1,7 @@
+numpy
+overturemaps
+pillow
+pyproj
+rasterio
+scipy
+shapely>=2.1

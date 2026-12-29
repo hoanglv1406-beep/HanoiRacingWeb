@@ -1,0 +1,8 @@
+{"type":"FeatureCollection","features":[
+{"type":"Feature","properties":{"name":"Tháp Rùa","ground":0.15},"geometry":{"type":"Point","coordinates":[105.8522929,21.027873]}},
+{"type":"Feature","properties":{"name":"Cầu Thê Húc","ground":0.15},"geometry":{"type":"Point","coordinates":[105.8527822,21.0307694]}},
+{"type":"Feature","properties":{"name":"Đền Ngọc Sơn","ground":0.15},"geometry":{"type":"Point","coordinates":[105.8523758,21.0307255]}},
+{"type":"Feature","properties":{"name":"Tháp Bút","ground":0.15},"geometry":{"type":"Point","coordinates":[105.8533871,21.030629]}},
+{"type":"Feature","properties":{"name":"Nhà hát Lớn","ground":2.55},"geometry":{"type":"Point","coordinates":[105.8578242,21.0241829]}},
+{"type":"Feature","properties":{"name":"Tràng Tiền Plaza","ground":1.46},"geometry":{"type":"Point","coordinates":[105.8533481,21.024769]}}
+]}

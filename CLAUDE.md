@@ -30,5 +30,6 @@ Chỉ Claude Code làm. Kế hoạch ở `PLAN.md`, trạng thái ở `PROGRESS.
 ## Lệnh
 - `npm run dev`: chạy game để xem.
 - `npm run typecheck`, `npm test`, `npm run build`.
+- `npm run map`: dựng lại map từ dữ liệu gốc và kiểm tra (cần `.venv`, xem `scripts/map.mjs`). `node scripts/shots.mjs`: chụp ảnh và đo FPS GĐ1, cần `npm run build` trước. `node scripts/loop-shots.mjs`: chụp dọc tuyến đua ở tầm mắt 1,2 m.
 - `npm run smoke -- chrome nvidia`: mở cửa sổ test, in tên GPU, FPS, lỗi console, chụp ảnh vào `artifacts/`, rồi tự tắt. Bỏ `nvidia` để kiểm tra GPU mặc định của trình duyệt. Thay `chrome` bằng `edge` để thử Edge.
 - Số đo FPS chỉ có giá trị khi kết quả ghi `"vendor": "nvidia"`.

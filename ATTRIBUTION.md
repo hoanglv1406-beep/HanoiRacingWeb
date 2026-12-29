@@ -1,0 +1,22 @@
+# NGUỒN VÀ GIẤY PHÉP
+
+Dòng ghi công rút gọn luôn hiện ở góc phải dưới màn hình game. Màn hình Credits đầy đủ làm ở GĐ5.
+
+## Dữ liệu bản đồ
+| Nguồn | Dùng để | Giấy phép |
+| --- | --- | --- |
+| [OpenStreetMap](https://www.openstreetmap.org/copyright), tải 2026-12-29 | Đường, làn, chiều chạy, mép đường, vỉa hè, nhà, hồ, công viên, công trình | ODbL 1.0. © OpenStreetMap contributors |
+| [Overture Maps](https://docs.overturemaps.org/attribution/), lớp buildings | 1.503 nhà OSM còn thiếu: Google Open Buildings 1.205, Microsoft ML Buildings 298 | ODbL 1.0 (phần Google gốc CC BY 4.0) |
+| [Copernicus DEM GLO-30](https://dataspace.copernicus.eu/) | Cao độ đất, ước lượng chiều cao nhà | © DLR e.V. 2010-2014 và © Airbus Defence and Space GmbH 2014-2018, cung cấp trong chương trình COPERNICUS của Liên minh châu Âu và ESA |
+| [Microsoft Global ML Building Footprints](https://github.com/microsoft/GlobalMLBuildingFootprints) | Chỉ để đối chiếu vị trí khi kiểm tra, không dùng để dựng map | ODbL 1.0 |
+
+Dữ liệu dẫn xuất trong `data/geojson` và `public/map` theo ODbL 1.0: nếu phát hành game thì phải cho phép người khác lấy phần dữ liệu này theo cùng giấy phép.
+
+## Kích thước công trình (chỉ lấy số liệu)
+- Tháp Rùa: [Tuổi Trẻ](https://tuoitre.vn/thap-rua-goc-nhin-binh-yen-cua-ha-noi-20180730093535287.htm), [VinWonders](https://vinwonders.com/vi/wonderpedia/news/thap-rua-ho-guom/); chiều cao từng tầng từ OSM.
+- Cầu Thê Húc: [Wikipedia](https://en.wikipedia.org/wiki/Th%C3%AA_H%C3%BAc_Bridge); vị trí 32 chân cột từ OSM.
+- Tháp Bút: gò cao 4 m theo [Nhân Dân](https://nhandan.vn/hoi-cac-nha-su-hoc-post514503.html); ngòi bút 0,9 m theo [Báo Lào Cai](https://baolaocai.vn/thap-but-dai-nghien-cong-trinh-kien-truc-van-hoa-doc-dao-tai-ho-guom-post380700.html); thân tháp từ OSM.
+- Nhà hát Lớn: cao 34 m theo [CafeLand](https://cafeland.vn/xu-huong/nha-hat-lon-ha-noi-cong-trinh-kien-truc-co-dien-phap-doc-dao-115618.html).
+
+## Phần mềm
+three.js (MIT), Rapier (Apache-2.0), meshoptimizer (MIT), glTF Transform (MIT).
