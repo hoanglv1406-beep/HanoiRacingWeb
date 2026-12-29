@@ -54,7 +54,8 @@ export class CarView {
   readonly root = new THREE.Group();
   /** Thân xe, nghiêng thêm để dễ cảm nhận. Camera trong xe gắn vào đây. */
   readonly body = new THREE.Group();
-  private readonly instanced: { mesh: THREE.InstancedMesh; local: THREE.Matrix4; spins: boolean }[] = [];
+  /** Mỗi cụm (bánh, má phanh) có nhiều vật liệu nhưng chung một bộ ma trận, chỉ tải lên GPU một lần mỗi khung hình. */
+  private readonly instanced: { matrices: THREE.InstancedBufferAttribute; local: THREE.Matrix4; spins: boolean }[] = [];
   private readonly steering: THREE.Object3D;
   private readonly steerRest = new THREE.Quaternion();
   /** Bóng mờ dưới gầm. Nằm trên mặt đường chứ không gắn vào thân, nên xe nhún hay nảy thì bóng vẫn ở dưới đất. */
@@ -64,6 +65,7 @@ export class CarView {
   private readonly ground = { y: 0, pitch: 0, roll: 0, fresh: true };
   private readonly dash: { texture: THREE.CanvasTexture; g: CanvasRenderingContext2D };
   private dashText = "";
+  private dashAge = 0;
   private readonly matrix = new THREE.Matrix4();
   private readonly hub = new THREE.Vector3();
   private readonly turn = new THREE.Quaternion();
@@ -95,10 +97,14 @@ export class CarView {
       // Chỉ xe thể thao có má phanh rời.
       scene.getObjectByName(name)?.traverse((node) => {
         if (!(node instanceof THREE.Mesh)) return;
-        const mesh = new THREE.InstancedMesh(node.geometry as THREE.BufferGeometry, node.material as THREE.Material, 4);
-        mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+        const mesh = new THREE.InstancedMesh(node.geometry as THREE.BufferGeometry, node.material as THREE.Material, 4), spins = name === "wheel";
+        let shared = this.instanced.find((it) => it.spins === spins && it.local.equals(node.matrixWorld));
+        if (!shared) {
+          mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+          this.instanced.push(shared = { matrices: mesh.instanceMatrix, local: node.matrixWorld.clone(), spins });
+        }
+        mesh.instanceMatrix = shared.matrices;
         mesh.frustumCulled = false;
-        this.instanced.push({ mesh, local: node.matrixWorld.clone(), spins: name === "wheel" });
         this.root.add(mesh);
       });
     }
@@ -154,7 +160,7 @@ export class CarView {
     shadow.rotation.set(ground.pitch, heading, ground.roll, "YXZ");
   }
 
-  update(dt: number, points: readonly THREE.Vector3[], pose: Pose, spec: CarSpec, rest: readonly number[], state: { braking: boolean; kmh: number; rpm: number; gear: string }): void {
+  update(dt: number, points: readonly THREE.Vector3[], pose: Pose, spec: CarSpec, rest: readonly number[], state: { braking: boolean; /** Camera đang ở trong xe nên thấy đồng hồ. */ inside: boolean; kmh: number; rpm: number; gear: string }): void {
     this.root.position.copy(pose.position);
     this.root.quaternion.copy(pose.rotation);
     this.placeShadow(dt, pose, spec, points);
@@ -166,7 +172,7 @@ export class CarView {
     const level = (rest[2]! + rest[3]! - rest[0]! - rest[1]!) / (2 * (spec.frontAxle + spec.rearAxle));
     this.body.rotation.set(limit((dive - level) * (spec.pitchGain - 1)), 0, limit(lean * (spec.rollGain - 1)));
 
-    for (const { mesh, local, spins } of this.instanced) {
+    for (const { matrices, local, spins } of this.instanced) {
       for (let i = 0; i < 4; i += 1) {
         const left = i % 2 === 0, front = i < 2;
         this.hub.set(left ? spec.halfTrack : -spec.halfTrack, spec.wheelRadius + rest[i]! - pose.lengths[i]!, front ? spec.frontAxle : -spec.rearAxle);
@@ -174,14 +180,16 @@ export class CarView {
         // Bên phải là bên trái xoay nửa vòng. Má phanh xoay quanh trục dọc xe để vẫn nằm phía sau bánh.
         if (!left) this.turn.multiply(spins ? HALF_TURN : ROLL_OVER);
         if (spins) this.turn.multiply(this.roll.setFromAxisAngle(X, left ? pose.spins[i]! : -pose.spins[i]!));
-        mesh.setMatrixAt(i, this.matrix.compose(this.hub, this.turn, this.one).multiply(local));
+        this.matrix.compose(this.hub, this.turn, this.one).multiply(local).toArray(matrices.array, i * 16);
       }
-      mesh.instanceMatrix.needsUpdate = true;
+      matrices.needsUpdate = true;
     }
     this.steering.quaternion.copy(this.steerRest).multiply(this.turn.setFromAxisAngle(Y, pose.steer * STEER_RATIO));
     this.brakeLight.emissiveIntensity = state.braking ? 9 : 0.45;
     this.reverseLight.emissiveIntensity = state.gear === "R" ? 5 : 0.06;
-    this.drawDash(state.kmh, state.rpm / spec.redline, state.gear);
+    // Mỗi lần vẽ đồng hồ là một lần tải ảnh lên GPU: chỉ vẽ khi nhìn thấy, tối đa 20 lần mỗi giây.
+    this.dashAge += dt;
+    if (state.inside && this.dashAge > 0.05) { this.dashAge = 0; this.drawDash(state.kmh, state.rpm / spec.redline, state.gear); }
   }
 
   private drawDash(kmh: number, revs: number, gear: string): void {

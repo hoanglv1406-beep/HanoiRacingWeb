@@ -1,4 +1,5 @@
 // Đo FPS trung bình và 1% thấp ở ba tình huống, trong Chrome thật ép card NVIDIA. Cần `npm run build` trước. Khoảng 1 phút.
+// Có kèm một trang trống làm đối chứng: trang trống cũng tụt thì chỗ khựng là do máy đang bận, không phải do game.
 //   node scripts/fps-test.mjs [giây mỗi tình huống, mặc định 14] [sport|sedan|suv] [fullscreen|maximized]
 // Khung hình chậm được ghi kèm thời gian từng phần việc (src/core/frameLog.ts) để biết nguyên nhân.
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -23,7 +24,7 @@ function summary(rows) {
 
 try {
   mkdirSync("artifacts/gd2", { recursive: true });
-  server = await preview({ preview: { port: 5196 }, logLevel: "warn" });
+  server = await preview({ build: { outDir: process.env.DIST ?? "dist" }, preview: { port: 5196 }, logLevel: "warn" });
   const opened = await openChrome(mode), { page } = opened; browser = opened.browser;
   page.on("console", (m) => { if (["error", "warn"].includes(m.type())) problems.push(m.text()); });
   page.on("pageerror", (e) => problems.push(e.message));
@@ -49,11 +50,20 @@ try {
     }), name, seconds * 1000);
     report[name] = summary(rows);
   };
-  for (const name of ["thường", "drift", "va"]) await run(name);
+  // Trang trống chỉ xóa màn hình: cho biết máy lúc này đạt tối đa bao nhiêu. Game không thể mượt hơn mức đó.
+  // Xen kẽ với game vì máy lúc bận lúc rảnh.
+  const blank = await browser.newPage();
+  await blank.setContent(`<body style="margin:0"><canvas width=1920 height=1080 style="display:block"></canvas><script>const g=document.querySelector("canvas").getContext("webgl2",{powerPreference:"high-performance"});let last=0;window.rows=[];(function f(t){if(last)rows.push([t-last,0,0,0,0,0,0,0]);last=t;g.clearColor(t/1000%1,0,0,1);g.clear(16384);requestAnimationFrame(f)})(0)</script>`);
+  const empty = [], half = seconds / 2;
+  for (const name of ["thường", "drift", "va"]) {
+    await blank.bringToFront(); await wait(700); await blank.evaluate(() => { window.rows.length = 0; }); await wait(half * 1000); empty.push(...await blank.evaluate(() => window.rows));
+    await page.bringToFront(); await wait(700); await run(name);
+  }
+  report["trang trống"] = summary(empty);
 } finally {
   report.problems = problems;
   writeFileSync(`artifacts/gd2/fps-${only ?? "sport"}-${mode}.json`, JSON.stringify(report, null, 1));
   console.log(report.view, report.gpu, "lỗi console:", problems.length, ...problems);
-  for (const name of ["thường", "drift", "va"]) if (report[name]) { const { meanParts, slowParts, slowest, ...r } = report[name]; console.log(name, JSON.stringify(r), "\n  TB từng phần", JSON.stringify(meanParts), "\n  1% chậm nhất", JSON.stringify(slowParts)); }
+  for (const name of ["trang trống", "thường", "drift", "va"]) if (report[name]) { const { meanParts, slowParts, slowest, ...r } = report[name]; console.log(name, JSON.stringify(r), ...(name === "trang trống" ? [] : ["\n  TB từng phần", JSON.stringify(meanParts), "\n  1% chậm nhất", JSON.stringify(slowParts)])); }
   await browser?.close(); await server?.close();
 }

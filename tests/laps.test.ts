@@ -4,7 +4,8 @@ import { expect, it } from "vitest";
 import { STEP } from "../src/core/fixedStep";
 import { Autopilot, pilotFor } from "../src/vehicle/autopilot";
 import { CARS } from "../src/vehicle/cars";
-import { loadGround, loop, mapWorld, record } from "./harness";
+import { splitGround } from "../src/world/colliders";
+import { loadGround, loop, manifest, mapWorld, record } from "./harness";
 
 /** SUV cao và treo mềm nên được phép nghiêng nhiều hơn (độ). */
 const MOST_TILT: Record<string, number> = { sport: 4, sedan: 5, suv: 8 };
@@ -39,3 +40,21 @@ it.each(CARS)("$id tự chạy 3 vòng quanh hồ: không lọt map, không nả
   expect(offset).toBeLessThan(2);
   expect(tilt).toBeGreaterThan(Math.cos(MOST_TILT[id]! * Math.PI / 180));
 }, 120_000);
+
+it("chia mặt đất thành mảnh: không mất tam giác nào, đúng vị trí, mỗi mảnh đủ nhỏ để không khựng hình", async () => {
+  const ground = await loadGround();
+  for (const tile of manifest.tiles) {
+    const whole = ground(tile.file), chunks = splitGround(whole, tile, manifest.tileSize);
+    expect(chunks.reduce((sum, c) => sum + c.indices.length, 0)).toBe(whole.indices.length);
+    const total = ({ vertices, indices }: typeof whole) => indices.reduce((sum, i) => sum + vertices[i * 3]! + vertices[i * 3 + 1]! * 3 + vertices[i * 3 + 2]! * 7, 0);
+    expect(chunks.reduce((sum, c) => sum + total(c), 0)).toBeCloseTo(total(whole), 0);
+    expect(Math.max(...chunks.map((c) => c.indices.length / 3))).toBeLessThan(1500);
+  }
+});
+
+it("chạy 310 km/h qua các ô: va chạm luôn dựng xong trước khi xe tới", async () => {
+  const { streamer, place } = mapWorld(await loadGround());
+  const [west, south, east, north] = manifest.bounds, z = -(south + north) / 2;
+  place(west + 30, 0, z, Math.PI / 2);
+  for (let x = west + 30; x < east - 30; x += 310 / 3.6 * STEP) { streamer.update(x, z); expect(streamer.ready(x, z), `x = ${x.toFixed(0)}`).toBe(true); }
+});

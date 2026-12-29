@@ -74,7 +74,7 @@ export function mapWorld(ground: (file: string) => GroundMesh, spec: CarSpec = S
   const car = new Vehicle(world, { ...spec });
   const place = (x: number, y: number, z: number, heading: number) => {
     car.place({ x, y, z }, heading);
-    for (let i = 0; i < 400 && !streamer.ready(x, z); i += 1) streamer.update(x, z);
+    for (let i = 0; i < 2000 && !streamer.ready(x, z); i += 1) streamer.update(x, z);
     world.step(); // để bộ dò tia thấy các khối vừa thêm
     car.place({ x, y, z }, heading);
   };

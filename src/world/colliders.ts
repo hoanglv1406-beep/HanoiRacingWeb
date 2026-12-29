@@ -25,17 +25,41 @@ export interface GroundMesh { vertices: Float32Array; indices: Uint32Array }
 /** Lưới nào trong GLB là mặt đất đi được. Vạch sơn chỉ để nhìn, mặt nước đã có tường chắn. */
 export const GROUND_MESHES = new Set(["road", "sidewalk", "ground", "bridge"]);
 
-const LOAD_RADIUS = 120;
-const KEEP_RADIUS = 180;
+const LOAD_RADIUS = 150;
+const KEEP_RADIUS = 200;
+/** Xe cách ô gần hơn mức này mà ô chưa có va chạm thì phải đứng chờ. */
+const NEED_RADIUS = 20;
 const WALL_THICKNESS = 1;
-/** Mỗi bước vật lý chỉ dựng chừng này khối, để không khựng hình. */
-const BUILD_PER_STEP = 40;
+/** Mặt đất một ô được chia thành CHUNKS x CHUNKS mảnh. Dựng cả ô một lần mất 20 đến 28 ms, thấy khựng rõ. */
+const CHUNKS = 6;
+/** Mỗi bước vật lý chỉ làm chừng này việc: một khối nhà hoặc tường là 1, một mảnh mặt đất là 12. Xe đang phải đứng chờ thì làm gấp mười. */
+const WORK_PER_STEP = 24, CHUNK_WORK = 12, RUSH = 10;
+
+/** Chia tam giác thành các mảnh vuông theo tâm tam giác, mỗi mảnh có bảng đỉnh riêng. */
+export function splitGround({ vertices, indices }: GroundMesh, tile: Pick<TileInfo, "x" | "z">, size: number): GroundMesh[] {
+  const cell = size / CHUNKS, lists: number[][] = Array.from({ length: CHUNKS * CHUNKS }, () => []);
+  const slot = (value: number) => Math.min(Math.max(Math.floor(value / cell), 0), CHUNKS - 1);
+  for (let i = 0; i < indices.length; i += 3) {
+    const [a, b, c] = [indices[i]! * 3, indices[i + 1]! * 3, indices[i + 2]! * 3];
+    const x = (vertices[a]! + vertices[b]! + vertices[c]!) / 3 - tile.x * size, z = (vertices[a + 2]! + vertices[b + 2]! + vertices[c + 2]!) / 3 - tile.z * size;
+    lists[slot(z) * CHUNKS + slot(x)]!.push(indices[i]!, indices[i + 1]!, indices[i + 2]!);
+  }
+  return lists.filter((list) => list.length > 0).map((list) => {
+    const seen = new Map<number, number>(), points: number[] = [];
+    const chunk = new Uint32Array(list.map((index) => {
+      let at = seen.get(index);
+      if (at === undefined) { at = seen.size; seen.set(index, at); points.push(vertices[index * 3]!, vertices[index * 3 + 1]!, vertices[index * 3 + 2]!); }
+      return at;
+    }));
+    return { vertices: new Float32Array(points), indices: chunk };
+  });
+}
 
 /** Chỉ giữ va chạm của các ô quanh xe. */
 export class ColliderStreamer {
   private readonly loaded = new Map<string, RAPIER.Collider[]>();
   /** Ô đang dựng dở và các khối còn lại của nó. */
-  private building: { file: string; list: RAPIER.Collider[]; rest: (() => void)[] } | null = null;
+  private building: { file: string; list: RAPIER.Collider[]; rest: { work: number; make: () => void }[] } | null = null;
 
   constructor(
     private readonly world: RAPIER.World, private readonly tiles: TileInfo[], private readonly size: number,
@@ -47,14 +71,15 @@ export class ColliderStreamer {
 
   /** Mọi ô chứa hoặc sát vị trí này đã có va chạm chưa. Chưa có thì phải giữ xe đứng yên. */
   ready(x: number, z: number): boolean {
-    return this.tiles.every((tile) => tileDistance(tile, this.size, x, z) > 20 || this.loaded.has(tile.file));
+    return this.tiles.every((tile) => tileDistance(tile, this.size, x, z) > NEED_RADIUS || this.loaded.has(tile.file));
   }
 
   /** Gọi mỗi bước vật lý. Dựng dần từng ô, ô gần nhất trước. */
   update(x: number, z: number): void {
     if (this.building) {
-      for (const make of this.building.rest.splice(0, BUILD_PER_STEP)) make();
-      if (this.building.rest.length > 0) return;
+      const { rest } = this.building;
+      for (let left = this.ready(x, z) ? WORK_PER_STEP : WORK_PER_STEP * RUSH; left > 0 && rest.length > 0;) { const job = rest.pop()!; job.make(); left -= job.work; }
+      if (rest.length > 0) return;
       this.loaded.set(this.building.file, this.building.list);
       this.building = null;
     }
@@ -73,25 +98,29 @@ export class ColliderStreamer {
   private load(tile: TileInfo): void {
     const mesh = this.ground(tile.file);
     if (!mesh) return; // ô chưa tải xong, thử lại ở bước sau
-    const { ColliderDesc, TriMeshFlags } = RAPIER, list: RAPIER.Collider[] = [], rest: (() => void)[] = [];
+    const { ColliderDesc, TriMeshFlags } = RAPIER, list: RAPIER.Collider[] = [], rest: { work: number; make: () => void }[] = [];
     const add = (desc: RAPIER.ColliderDesc | null, group: number, friction: number) => {
       if (desc) list.push(this.world.createCollider(desc.setCollisionGroups(group).setFriction(friction).setRestitution(0).setRestitutionCombineRule(group === GROUND_GROUPS ? RAPIER.CoefficientCombineRule.Min : RAPIER.CoefficientCombineRule.Average)));
     };
-    add(ColliderDesc.trimesh(mesh.vertices, mesh.indices, TriMeshFlags.FIX_INTERNAL_EDGES), GROUND_GROUPS, 0.4);
+    const later = (make: () => void, work = 1) => { rest.push({ work, make }); };
     const solid = this.solids[`${tile.x},${tile.z}`];
-    for (const [low, high, ...ring] of solid?.hulls ?? []) rest.push(() => {
+    for (const [low, high, ...ring] of solid?.hulls ?? []) later(() => {
       const points = new Float32Array(ring.length * 3);
       for (let i = 0; i < ring.length; i += 2) {
         points.set([ring[i]!, low!, ring[i + 1]!, ring[i]!, high!, ring[i + 1]!], i * 3);
       }
       add(ColliderDesc.convexHull(points), SOLID_GROUPS, 0.15);
     });
-    for (const [ax, az, bx, bz, low, high] of solid?.walls ?? []) rest.push(() => {
+    for (const [ax, az, bx, bz, low, high] of solid?.walls ?? []) later(() => {
       const dx = bx! - ax!, dz = bz! - az!, half = Math.atan2(-dz, dx) / 2;
       add(ColliderDesc.cuboid(Math.hypot(dx, dz) / 2 + 0.1, (high! - low!) / 2, WALL_THICKNESS / 2)
         .setTranslation((ax! + bx!) / 2, (low! + high!) / 2, (az! + bz!) / 2)
         .setRotation({ x: 0, y: Math.sin(half), z: 0, w: Math.cos(half) }), INVISIBLE_GROUPS, 0.1);
     });
+    // Việc lấy từ cuối danh sách: chia mảnh trước, rồi mặt đất, rồi nhà.
+    later(() => {
+      for (const { vertices, indices } of splitGround(mesh, tile, this.size)) later(() => add(ColliderDesc.trimesh(vertices, indices, TriMeshFlags.FIX_INTERNAL_EDGES), GROUND_GROUPS, 0.4), CHUNK_WORK);
+    }, WORK_PER_STEP);
     this.building = { file: tile.file, list, rest };
   }
 }

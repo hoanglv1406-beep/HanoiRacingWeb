@@ -317,7 +317,7 @@ async function start(status: HTMLElement, place: HTMLElement, help: HTMLElement)
     smoke.steps += 1;
   });
 
-  let last = performance.now(), sinceStream = 1, sinceHud = 0, hudFrames = 0;
+  let last = performance.now(), sinceStream = 1, sinceHud = 0, sinceGauge = 1, hudFrames = 0;
   renderer.setAnimationLoop((now) => {
     const dt = Math.min((now - last) / 1000, 0.1);
     last = now; frames.frame(now);
@@ -332,8 +332,12 @@ async function start(status: HTMLElement, place: HTMLElement, help: HTMLElement)
     hits += car.events.length; car.events.length = 0;
     frames.time("effects", () => effects.update(dt, car, window.innerHeight * renderer.getPixelRatio() / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)))));
     audio.update(dt, car, driving);
-    frames.time("view", () => view.update(dt, contactPoints, pose, spec, car.restLength, { braking: car.braking, kmh: car.kmh, rpm: car.drivetrain.rpm, gear: car.drivetrain.label }));
-    if (driving) { chase.update(dt, view, car, world); frames.time("hud", () => hud.update(car.kmh, car.drivetrain.label, car.drivetrain.rpm, spec.redline)); }
+    frames.time("view", () => view.update(dt, contactPoints, pose, spec, car.restLength, { braking: car.braking, inside: driving && chase.mode === 2, kmh: car.kmh, rpm: car.drivetrain.rpm, gear: car.drivetrain.label }));
+    if (driving) {
+      chase.update(dt, view, car, world);
+      // Đổi chữ làm trình duyệt ghép lại cả màn hình: 20 lần mỗi giây là đủ đọc.
+      if ((sinceGauge += dt) > 0.05) { sinceGauge = 0; frames.time("hud", () => hud.update(car.kmh, car.drivetrain.label, car.drivetrain.rpm, spec.redline)); }
+    }
     else if (!planHalf) fly.update(dt, (x, z) => ground(x, z) + 1.2);
     sinceStream += dt; sinceHud += dt; hudFrames += 1;
     if (sinceStream > 0.1) { sinceStream = 0; frames.time("stream", stream); }

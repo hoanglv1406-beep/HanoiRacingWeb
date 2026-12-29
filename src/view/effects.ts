@@ -52,9 +52,11 @@ class Particles {
   }
 
   update(dt: number, scale: number): void {
+    let last = -1;
     for (let i = 0; i < PARTICLES; i += 1) {
       const look = this.looks[i]!, t = (this.age[i]! += dt) / look.life;
       if (t >= 1) { this.size[i] = 0; this.tint[i * 4 + 3] = 0; continue; }
+      last = i;
       const slow = Math.exp(-look.drag * dt);
       for (let k = 0; k < 3; k += 1) {
         this.velocity[i * 3 + k]! *= slow;
@@ -64,8 +66,15 @@ class Particles {
       this.size[i] = Math.max(look.size + look.grow * t, 0.01);
       this.tint.set([look.color.r, look.color.g, look.color.b, look.alpha * (1 - t) * Math.min(t * 12, 1)], i * 4);
     }
+    // Không còn hạt nào thì khỏi vẽ, khỏi tải dữ liệu lên GPU.
+    this.points.visible = last >= 0;
+    if (last < 0) return;
     this.points.material.uniforms.scale!.value = scale;
-    for (const name of ["position", "size", "tint"]) this.points.geometry.getAttribute(name).needsUpdate = true;
+    this.points.geometry.setDrawRange(0, last + 1);
+    for (const [name, width] of [["position", 3], ["size", 1], ["tint", 4]] as const) {
+      const attribute = this.points.geometry.getAttribute(name) as THREE.BufferAttribute;
+      attribute.clearUpdateRanges(); attribute.addUpdateRange(0, (last + 1) * width); attribute.needsUpdate = true;
+    }
   }
 }
 
