@@ -75,7 +75,7 @@ export class ColliderStreamer {
     if (!mesh) return; // ô chưa tải xong, thử lại ở bước sau
     const { ColliderDesc, TriMeshFlags } = RAPIER, list: RAPIER.Collider[] = [], rest: (() => void)[] = [];
     const add = (desc: RAPIER.ColliderDesc | null, group: number, friction: number) => {
-      if (desc) list.push(this.world.createCollider(desc.setCollisionGroups(group).setFriction(friction).setRestitution(0)));
+      if (desc) list.push(this.world.createCollider(desc.setCollisionGroups(group).setFriction(friction).setRestitution(0).setRestitutionCombineRule(group === GROUND_GROUPS ? RAPIER.CoefficientCombineRule.Min : RAPIER.CoefficientCombineRule.Average)));
     };
     add(ColliderDesc.trimesh(mesh.vertices, mesh.indices, TriMeshFlags.FIX_INTERNAL_EDGES), GROUND_GROUPS, 0.4);
     const solid = this.solids[`${tile.x},${tile.z}`];

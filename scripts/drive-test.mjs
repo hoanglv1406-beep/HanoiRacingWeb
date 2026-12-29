@@ -1,5 +1,6 @@
 // Nghiệm thu GĐ2 trong Chrome thật, ép card NVIDIA. Cần `npm run build` trước.
 //   node scripts/drive-test.mjs phim    thử phím, tay cầm giả lập, bảng F2, đo 0-100 và phanh trên đường thật (khoảng 45 giây)
+//   node scripts/drive-test.mjs va      đâm nhà, leo vỉa hè, drift: kiểm tra rung, hạt, vệt lốp, tắt rung, FPS lúc nhiều khói nhất (khoảng 40 giây)
 //   node scripts/drive-test.mjs vong    tự chạy 3 vòng hồ, đo FPS, RAM, độ rung, đổi cả 3 camera (khoảng 3,5 phút)
 import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -104,6 +105,56 @@ async function keys(page) {
   check("Tay cầm (giả lập): ga, lái, camera", straight.kmh > 20 && right.heading < straight.heading - 0.05 && camera === 1, `${straight.kmh.toFixed(0)} km/h`);
 }
 
+async function impacts(page) {
+  const state = () => page.evaluate(() => window.__drive.state());
+  // Chạy rồi ghi từng khung hình: tốc độ, số cú va, độ giật của camera so với xe, số hạt.
+  const crash = (s, turn, kmh, ms) => page.evaluate((s0, turn0, kmh0, ms0) => new Promise((done) => {
+    window.__drive.placeOnLoop(s0, turn0, 0);
+    setTimeout(() => {
+      const start = window.__drive.state().hits; window.__drive.placeOnLoop(s0, turn0, kmh0);
+      const begin = performance.now(), log = { hits: 0, particles: 0, shake: 0, rise: 0, lowest: Infinity }; let a = null, b = null, y0 = null;
+      const tick = () => {
+        const s = window.__drive.state(), rel = s.eye.map((v, i) => v - s.shown[i]); y0 ??= s.position[1];
+        // Đạo hàm bậc hai của vị trí camera so với xe: chuyển động mượt gần 0, rung thì lớn.
+        if (a && b) log.shake = Math.max(log.shake, Math.hypot(...rel.map((v, i) => v - 2 * b[i] + a[i])));
+        a = b; b = rel; log.hits = s.hits - start; log.particles = Math.max(log.particles, s.particles); log.rise = Math.max(log.rise, s.position[1] - y0);
+        log.lowest = Math.min(log.lowest, s.kmh); log.end = s.kmh;
+        if (performance.now() - begin > ms0) done(log); else requestAnimationFrame(tick);
+      };
+      tick();
+    }, 700);
+  }), s, turn, kmh, ms);
+  const text = (r) => `${r.hits} cú, ${r.particles} hạt, camera giật ${(r.shake * 100).toFixed(1)} cm, thấp nhất ${r.lowest.toFixed(0)} km/h`;
+
+  await page.keyboard.press("KeyO"); await page.keyboard.press("KeyO"); // đánh thức âm thanh
+  const wall = crash(1300, -Math.PI / 3, 60, 1300); await wait(700 + 480); await page.screenshot({ path: `${OUT}/dam-nha.png` });
+  const hard = await wall; check("Đâm nhà: ghi nhận va, có tia lửa, camera rung, mất tốc độ", hard.hits > 0 && hard.particles > 5 && hard.shake > 0.02 && hard.lowest < 25, text(hard));
+  const climb = crash(100, -Math.PI / 3, 50, 1500); await wait(700 + 620); await page.screenshot({ path: `${OUT}/via-he.png` });
+  const kerb = await climb; check("Leo vỉa hè: có bụi, xe nhấc lên, camera rung nhẹ hơn đâm nhà", kerb.hits > 0 && kerb.particles > 2 && kerb.rise > 0.1 && kerb.shake < hard.shake, text(kerb));
+  await page.evaluate(() => { const row = [...document.querySelectorAll("#tune label")].find((l) => l.textContent.startsWith("Rung camera")).querySelector("input"); if (row.type === "checkbox") row.checked = false; else row.value = 0; row.dispatchEvent(new Event("input", { bubbles: true })); });
+  const calm = await crash(1300, -Math.PI / 3, 60, 1300); check("Tắt rung camera có tác dụng", calm.hits > 0 && calm.shake < hard.shake * 0.7, text(calm));
+  await page.evaluate(() => [...document.querySelectorAll("#tune button")].find((el) => el.textContent === "Về mặc định").click());
+
+  // Drift liên tục để có nhiều khói và vệt lốp nhất, đo khung hình.
+  // Lượt đầu để chụp ảnh; các lượt sau xen kẽ hiện và ẩn hiệu ứng để so công bằng. Bỏ 0,4 giây đầu vì vừa đặt xe sang chỗ khác.
+  const slow = { on: [], off: [] }; let peak = 0, marks = 0, calls = 0, turn = 0;
+  for (const s of [0, 60, 60, 60, 60, 60, 60]) {
+    const on = turn++ % 2 === 0 || s === 0; await page.evaluate((v) => window.__drive.effects(v), on);
+    await page.evaluate((v) => window.__drive.placeOnLoop(v, 0, 60), s); await page.keyboard.down("KeyA"); await page.keyboard.down("Space");
+    const run = page.evaluate(() => new Promise((done) => { const times = [], begin = performance.now(); let last = begin, peak = 0, marks = 0, calls = 0, slip = 0; const tick = (now) => { const v = window.__drive.state(); if (now - begin > 400) times.push(now - last); last = now; peak = Math.max(peak, v.particles); marks = v.skids; slip = Math.max(slip, Math.abs(v.slip)); calls = Math.max(calls, window.__view.stats().calls); if (now - begin > 2600) done({ times: times.slice(2), peak, marks, calls, slip }); else requestAnimationFrame(tick); }; requestAnimationFrame(tick); }));
+    await wait(420); await page.keyboard.up("Space"); await page.keyboard.down("KeyW"); await wait(900);
+    if (s === 0) await page.screenshot({ path: `${OUT}/khoi.png` });
+    const r = await run; if (s) slow[on ? "on" : "off"].push(...r.times); peak = Math.max(peak, r.peak); marks = r.marks; calls = Math.max(calls, r.calls);
+    await page.keyboard.up("KeyW"); await page.keyboard.up("KeyA");
+  }
+  await page.evaluate(() => window.__drive.effects(true));
+  const mean = (l) => l.reduce((p, q) => p + q, 0) / l.length, rate = (l) => { l.sort((x, y) => y - x); return { fps: +(1000 / mean(l)).toFixed(1), low1: +(1000 / mean(l.slice(0, Math.ceil(l.length / 100)))).toFixed(1), frames: l.length }; };
+  report.smoke = { ...rate(slow.on), without: rate(slow.off), peak, marks, calls };
+  check("Khói và vệt lốp khi drift, có giới hạn", peak > 15 && peak <= 220 && marks > 20 && marks <= 700, `${peak} hạt, ${marks} ô vệt`);
+  check("Khói và vệt lốp không kéo tụt FPS", report.smoke.fps >= 60 && report.smoke.fps >= report.smoke.without.fps * 0.9 && report.smoke.low1 >= report.smoke.without.low1 * 0.8, `${report.smoke.fps}, 1% low ${report.smoke.low1}; ẩn hiệu ứng: ${report.smoke.without.fps}, ${report.smoke.without.low1}`);
+  await state();
+}
+
 async function laps(page) {
   await page.evaluate(() => { window.__drive.placeOnLoop(0); });
   await wait(600);
@@ -169,9 +220,10 @@ try {
   await page.goto("http://localhost:5195/", { waitUntil: "load", timeout: 30000 });
   await page.waitForFunction(() => window.__drive?.ready(), { timeout: 30000 });
   report.gpu = await page.evaluate(() => window.__smoke.gpu);
-  if (part === "vong") await laps(page); else await keys(page);
+  if (part === "vong") await laps(page); else if (part === "va") await impacts(page); else await keys(page);
 } finally {
-  report.problems = problems;
+  // Cùng một cảnh báo lặp mỗi khung hình thì chỉ in một lần kèm số lần.
+  report.problems = [...new Set(problems)].map((text) => { const n = problems.filter((p) => p === text).length; return n > 1 ? `${text} (x${n})` : text; });
   writeFileSync(`${OUT}/${part}.json`, JSON.stringify(report, null, 1));
   console.log(JSON.stringify(report, null, 1));
   await browser?.close();

@@ -17,6 +17,7 @@ const STOP_SHARE = 0.2;
 /** sin của góc nghiêng (khoảng 9 độ) mà từ đó xe được kéo về thăng bằng. */
 const UPRIGHT_FROM = 0.15;
 
+const UP = new THREE.Vector3(0, 1, 0);
 const clamp = THREE.MathUtils.clamp;
 const smooth = THREE.MathUtils.smoothstep;
 
@@ -29,8 +30,17 @@ export function steerLimit(spec: Pick<CarSpec, "steerLow" | "steerHigh" | "steer
 export interface WheelState { x: number; z: number; front: boolean; load: number; slip: number; length: number; spin: number; contact: boolean; locked: boolean;
   /** Vận tốc lốp quét trên mặt đường (m/s): 0 là lăn êm. Dùng cho khói, vệt lốp, tiếng rít. */
   scrub: number;
+  /** Mặt đất vừa nhô lên (dương) hoặc hụt xuống dưới bánh ở bước này (m), 0 là không có bó vỉa. */
+  rise: number;
   /** Chỗ bánh chạm đất, tọa độ game. */
   readonly point: THREE.Vector3 }
+
+/** Một cú va để làm rung, tia lửa, bụi, tiếng động. `force` là vận tốc bị đổi (m/s). */
+export interface CarEvent { kind: "wall" | "scrape" | "kerb"; force: number; point: THREE.Vector3; /** Hướng từ vật cản về phía xe. */ normal: THREE.Vector3 }
+/** Hiệu ứng chỉ cần các cú va gần nhất. */
+const MAX_EVENTS = 24;
+/** Mặt đất dưới bánh nhô lên đột ngột hơn chừng này (m) là bó vỉa. */
+const KERB_STEP = 0.05;
 
 /** Tư thế xe tại một bước vật lý, để nội suy giữa hai bước. */
 export class Pose {
@@ -58,6 +68,8 @@ export class Vehicle {
   readonly body: RAPIER.RigidBody;
   readonly drivetrain: Drivetrain;
   readonly wheels: WheelState[];
+  /** Các cú va từ lần đọc trước, nơi dùng tự xóa. */
+  readonly events: CarEvent[] = [];
   /** Vận tốc theo trục xe (m/s): x sang trái, z tới trước. */
   readonly velocity = new THREE.Vector3();
   readonly previous = new Pose();
@@ -74,6 +86,9 @@ export class Vehicle {
   private readonly controller: RAPIER.DynamicRayCastVehicleController;
   /** Tải mỗi bánh khi đứng yên (N). */
   private readonly normalLoad = [0, 0, 0, 0];
+  private readonly hulls: RAPIER.Collider[] = [];
+  /** Vận tốc mà xe sẽ có sau bước này nếu không chạm vật gì. */
+  private readonly free = new THREE.Vector3();
   private readonly spin = new THREE.Vector3();
   private readonly inverse = new THREE.Quaternion();
   private readonly rotation = new THREE.Quaternion();
@@ -81,12 +96,12 @@ export class Vehicle {
   private readonly turn = new THREE.Vector3();
   private readonly arm = new THREE.Vector3();
 
-  constructor(world: RAPIER.World, readonly spec: CarSpec) {
+  constructor(private readonly world: RAPIER.World, readonly spec: CarSpec) {
     this.body = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setCcdEnabled(true).setCanSleep(false).setAngularDamping(0.15));
     // Khối dưới rộng nhất và nằm ngang trọng tâm: tì vào tường thì tường đẩy ngang, không hất lật xe.
     // Đáy khối cao hơn bó vỉa 15 cm nên leo vỉa hè không vướng gầm. Khối trên là khoang lái.
     for (const [shape, y, z] of [[RAPIER.ColliderDesc.roundCuboid(0.93, 0.05, 2.02, 0.12)!, 0.44, 0.24], [RAPIER.ColliderDesc.roundCuboid(0.62, 0.2, 1.2, 0.12)!, 0.8, 0]] as const) {
-      world.createCollider(shape.setTranslation(0, y, z).setDensity(0).setCollisionGroups(CAR_GROUPS).setFriction(0.15).setRestitution(0.05), this.body);
+      this.hulls.push(world.createCollider(shape.setTranslation(0, y, z).setDensity(0).setCollisionGroups(CAR_GROUPS).setFriction(0.15), this.body));
     }
     this.drivetrain = new Drivetrain(spec);
     this.controller = world.createVehicleController(this.body);
@@ -94,7 +109,7 @@ export class Vehicle {
     this.controller.setIndexForwardAxis = 2;
     this.wheels = [[1, true], [-1, true], [1, false], [-1, false]].map(([side, front]) => ({
       x: (side as number) * spec.halfTrack, z: front ? spec.frontAxle : -spec.rearAxle, front: front as boolean,
-      load: 0, slip: 0, length: SPRING_LENGTH, spin: 0, contact: false, locked: false, scrub: 0, point: new THREE.Vector3(),
+      load: 0, slip: 0, length: SPRING_LENGTH, spin: 0, contact: false, locked: false, scrub: 0, rise: 0, point: new THREE.Vector3(),
     }));
     for (const { x, z } of this.wheels) {
       this.controller.addWheel({ x, y: 0.6, z }, { x: 0, y: -1, z: 0 }, { x: -1, y: 0, z: 0 }, SPRING_LENGTH, spec.wheelRadius);
@@ -108,6 +123,8 @@ export class Vehicle {
     const { spec, controller } = this, { mass } = spec;
     this.body.setAdditionalMassProperties(mass, { x: 0, y: spec.massHeight, z: spec.massForward },
       { x: mass * 1.35, y: mass * 1.5, z: mass * 0.4 }, { x: 0, y: 0, z: 0, w: 1 }, true);
+    // Tường có độ nảy 0 và Rapier lấy trung bình hai bên, nên độ nảy thật bằng một nửa số này.
+    for (const hull of this.hulls) hull.setRestitution(Math.min(0.36 * spec.bounce, 1));
     const omega = 2 * Math.PI * spec.rideHz, stiffness = omega * omega / 4;
     const base = spec.frontAxle + spec.rearAxle;
     this.wheels.forEach((wheel, i) => {
@@ -135,7 +152,8 @@ export class Vehicle {
     this.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
     this.steer = 0; this.handbrakeHold = 0;
     this.drivetrain.reset();
-    this.wheels.forEach((wheel, i) => { wheel.length = this.restLength[i]!; wheel.load = this.spec.mass * GRAVITY / 4; wheel.contact = false; });
+    this.wheels.forEach((wheel, i) => { wheel.length = this.restLength[i]!; wheel.load = this.spec.mass * GRAVITY / 4; wheel.contact = false; wheel.scrub = 0; });
+    this.free.set(0, 0, 0); this.events.length = 0;
     this.capture();
     this.previous.copy(this.current);
   }
@@ -174,6 +192,8 @@ export class Vehicle {
     controller.updateVehicle(dt, undefined, WHEEL_RAY);
     let contacts = 0;
     this.wheels.forEach((wheel, i) => {
+      const grounded = wheel.contact;
+      wheel.rise = 0;
       wheel.contact = controller.wheelIsInContact(i);
       wheel.load = Math.min(controller.wheelSuspensionForce(i) ?? 0, spec.mass * GRAVITY * MAX_LOAD);
       wheel.length = wheel.contact ? controller.wheelSuspensionLength(i)! : SPRING_LENGTH;
@@ -186,7 +206,10 @@ export class Vehicle {
       const roll = vx * sin + vz * cos, side = vx * cos - vz * sin;
       if (!wheel.contact) { wheel.slip = 0; wheel.scrub = 0; if (!wheel.locked) wheel.spin += roll / spec.wheelRadius * dt; return; }
       contacts += 1;
+      const { x: px, y: py, z: pz } = wheel.point, normal = controller.wheelContactNormal(i)!;
       wheel.point.copy(controller.wheelContactPoint(i) as THREE.Vector3);
+      const rise = wheel.point.y - py + (normal.x * (wheel.point.x - px) + normal.z * (wheel.point.z - pz)) / Math.max(normal.y, 0.5);
+      wheel.rise = grounded && Math.abs(rise) > KERB_STEP ? Math.min(rise, 0.2) : 0;
 
       const slip = Math.atan2(Math.abs(side), Math.max(Math.abs(roll), 2.5)) / (spec.peakSlip * DEG);
       wheel.slip = slip;
@@ -218,6 +241,9 @@ export class Vehicle {
       if (!wheel.locked) wheel.spin += (roll + Math.sign(drive) * wheelspin) / spec.wheelRadius * dt;
     });
 
+    // Leo chéo: từng bánh vấp riêng, bánh kia cùng trục còn ở dưới, nên cú đá lệch một bên và lắc hơn.
+    this.wheels.forEach((wheel, i) => { if (wheel.rise !== 0) this.kerb(wheel, wheel.rise, speed, Math.abs(this.wheels[i ^ 1]!.rise) > 0 ? 1 : 1.9); });
+
     this.turn.set(0, 0, 0);
     // Hãm bớt khi văng đuôi quá đà, để drift cứu được bằng bàn phím.
     if (contacts > 0) this.turn.y = -spin.y * spec.assist * spec.spinDamping * smooth(Math.abs(this.slipAngle) / DEG, 8, 40) * spec.mass * 1.5 * dt;
@@ -239,10 +265,49 @@ export class Vehicle {
       if (contacts) this.push.y -= 0.5 * AIR * spec.downforceArea * velocity.z * velocity.z * dt;
       body.applyImpulse(this.push.applyQuaternion(this.rotation), true);
     }
+    this.free.copy(body.linvel() as THREE.Vector3); this.free.y -= GRAVITY * dt;
+  }
+
+  /** Bánh leo hoặc rơi khỏi bó vỉa. Tia dò "nhảy" thẳng lên mặt trên nên phải tự thêm cú đá của lốp vào cạnh đá: càng nhanh càng mạnh, và mất ít tốc độ. */
+  private kerb(wheel: WheelState, rise: number, speed: number, single: number): void {
+    const { spec, body } = this, size = rise / 0.15, quarter = spec.mass / 4;
+    let kick = 0.35 * Math.abs(size);
+    if (rise > 0) {
+      kick = (0.35 + 0.085 * speed) * size * single * spec.bounce;
+      const { x, z } = body.linvel(), slow = 0.045 * size * quarter;
+      this.push.set(-x * slow, kick * quarter, -z * slow);
+      body.applyImpulseAtPoint(this.push, wheel.point, true);
+    }
+    this.emit("kerb", kick, wheel.point, UP);
+  }
+
+  private emit(kind: CarEvent["kind"], force: number, point: THREE.Vector3Like, normal: THREE.Vector3): void {
+    if (this.events.length >= MAX_EVENTS) this.events.shift();
+    this.events.push({ kind, force, point: new THREE.Vector3().copy(point), normal: normal.clone() });
+  }
+
+  /** Dò xem thân xe có đang chạm tường không, và cú va mạnh cỡ nào. */
+  private feelWalls(): void {
+    const { body, world, free, push, arm } = this;
+    let touching = false;
+    for (const hull of this.hulls) world.contactPairsWith(hull, (other) => world.contactPair(hull, other, (manifold) => {
+      if (touching || manifold.numSolverContacts() === 0) return;
+      const { x, y, z } = manifold.normal();
+      if (Math.abs(y) > 0.7) return; // chạm gầm, không phải tường
+      arm.copy(manifold.solverContactPoint(0)! as THREE.Vector3); push.set(x, y, z); touching = true;
+    }));
+    if (!touching) return;
+    const now = body.linvel(), dx = now.x - free.x, dy = now.y - free.y, dz = now.z - free.z, force = Math.hypot(dx, dz);
+    if (push.dot(this.turn.set(dx, 0, dz)) < 0) push.negate();
+    // Tường chỉ được đẩy ngang: không để cú va hất xe lên trời.
+    if (dy > 1) body.setLinvel({ x: now.x, y: free.y + 1, z: now.z }, true);
+    if (force > 0.8) this.emit("wall", force, arm, push);
+    else if (Math.hypot(now.x, now.z) > 1.5) this.emit("scrape", Math.hypot(now.x, now.z), arm, push);
   }
 
   /** Gọi ngay sau world.step(). */
   afterStep(): void {
+    this.feelWalls();
     this.previous.copy(this.current);
     this.capture();
   }

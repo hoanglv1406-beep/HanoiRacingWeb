@@ -8,6 +8,8 @@ import { Autopilot, type RaceLoop } from "./vehicle/autopilot";
 import { CarView } from "./vehicle/carView";
 import { DriverInput } from "./vehicle/driverInput";
 import { Pose, Vehicle } from "./vehicle/vehicle";
+import { CarAudio } from "./view/carAudio";
+import { CarEffects } from "./view/effects";
 import { CAMERA_NAMES, DriveCamera } from "./view/driveCamera";
 import { FlyCamera } from "./view/flyCamera";
 import { type ColliderFile, ColliderStreamer } from "./world/colliders";
@@ -33,8 +35,10 @@ declare global {
       ready(): boolean;
       autopilot(on: boolean): void;
       camera(mode: number): void;
-      /** Đặt xe lên tuyến đua, tại mét thứ s. */
-      placeOnLoop(s: number): void;
+      /** Ẩn hoặc hiện khói, vệt lốp, để đo xem chúng tốn bao nhiêu FPS. */
+      effects(on: boolean): void;
+      /** Đặt xe lên tuyến đua, tại mét thứ s, xoay lệch `turn` radian (dương là trái), đang chạy sẵn `kmh`. */
+      placeOnLoop(s: number, turn?: number, kmh?: number): void;
       state(): DriveState;
     };
   }
@@ -46,6 +50,10 @@ export interface DriveState {
   /** Số mét đã tự chạy, vị trí và độ lệch so với tim tuyến đua. */
   travelled: number; loopS: number; offset: number; loopHeight: number;
   colliderTiles: number; colliders: number; stepMs: number; falls: number;
+  /** Số cú va đã ghi nhận, số hạt đang bay và số ô vệt lốp đang vẽ. */
+  hits: number; particles: number; skids: number;
+  /** Vị trí camera. */
+  eye: Point;
 }
 
 const SKY = "#b9cad6";
@@ -128,14 +136,18 @@ async function start(status: HTMLElement, place: HTMLElement, help: HTMLElement)
   const car = new Vehicle(world, spec);
   const colliders = new ColliderStreamer(world, manifest.tiles, manifest.tileSize, solids, (file) => tiles.ground(file));
   const hud = new Hud(document.body);
+  const effects = new CarEffects(), audio = new CarAudio();
+  scene.add(effects.group);
   const chase = new DriveCamera(camera), pose = new Pose(), pilot = new Autopilot(loop);
-  let driving = true, piloting = false, onGround = false, stepMs = 0, falls = 0;
+  let driving = true, piloting = false, onGround = false, stepMs = 0, falls = 0, hits = 0;
 
-  const placeOnLoop = (s: number) => {
+  const placeOnLoop = (s: number, turn = 0, kmh = 0) => {
     const at = (i: number) => loop.points[((i % loop.length) + loop.length) % loop.length]!;
     const [x, y, z] = at(s), [nx, , nz] = at(s + 3);
-    car.place({ x, y, z }, Math.atan2(nx - x, nz - z));
-    pilot.start(x, z); chase.snap(); onGround = false;
+    const heading = Math.atan2(nx - x, nz - z) + turn, v = kmh / 3.6;
+    car.place({ x, y, z }, heading);
+    if (v) car.body.setLinvel({ x: Math.sin(heading) * v, y: 0, z: Math.cos(heading) * v }, true);
+    pilot.start(x, z); chase.snap(); effects.lift(); onGround = false;
   };
   /** Đặt xe về giữa con đường gần nhất, theo chiều được phép chạy. */
   const resetCar = () => {
@@ -146,7 +158,7 @@ async function start(status: HTMLElement, place: HTMLElement, help: HTMLElement)
     if (!hit.edge.oneway && dx * Math.sin(heading) + dz * Math.cos(heading) < 0) { dx = -dx; dz = -dz; }
     const [px, py, pz] = hit.position;
     car.place({ x: px, y: py, z: pz }, Math.atan2(dx, dz));
-    chase.snap(); onGround = false;
+    chase.snap(); effects.lift(); onGround = false;
   };
   const setPiloting = (on: boolean) => {
     piloting = on;
@@ -220,6 +232,7 @@ async function start(status: HTMLElement, place: HTMLElement, help: HTMLElement)
     ready: () => onGround && tiles.idle,
     autopilot: setPiloting,
     camera: (mode) => { chase.mode = mode; chase.snap(); },
+    effects: (on) => { effects.group.visible = on; },
     placeOnLoop,
     state: () => {
       const { x, y, z } = car.current.position;
@@ -227,7 +240,7 @@ async function start(status: HTMLElement, place: HTMLElement, help: HTMLElement)
         driving, kmh: car.kmh, rpm: car.drivetrain.rpm, gear: car.drivetrain.label, slip: car.slipAngle, camera: chase.mode,
         position: [x, y, z], shown: view.root.position.toArray(), heading: car.heading, vertical: car.body.linvel().y, airborne: car.wheels.every((wheel) => !wheel.contact),
         travelled: pilot.travelled, loopS: pilot.s, offset: pilot.offset, loopHeight: loop.points[pilot.s]![1],
-        colliderTiles: colliders.count, colliders: colliders.colliders, stepMs, falls,
+        colliderTiles: colliders.count, colliders: colliders.colliders, stepMs, falls, hits, ...effects.stats, eye: camera.position.toArray(),
       };
     },
   };
@@ -249,6 +262,7 @@ async function start(status: HTMLElement, place: HTMLElement, help: HTMLElement)
       car.step(STEP, piloting ? pilot.update(car) : controls);
       world.step();
       car.afterStep();
+      effects.trace(car);
     }
     if (y < ground(x, z) - 4) { falls += 1; resetCar(); }
     stepMs = Math.max(stepMs * 0.995, performance.now() - begin);
@@ -261,6 +275,15 @@ async function start(status: HTMLElement, place: HTMLElement, help: HTMLElement)
     last = now;
     input.poll(driving);
     pose.blend(car.previous, car.current, advance(dt));
+    for (const event of car.events) {
+      effects.hit(event, car); audio.hit(event);
+      if (!driving) continue;
+      const strength = event.kind === "wall" ? event.force / 11 : event.kind === "kerb" ? event.force / 6 : 0.12;
+      chase.shake(strength); input.rumble(strength, event.kind === "wall" ? 260 : 90);
+    }
+    hits += car.events.length; car.events.length = 0;
+    effects.update(dt, car, window.innerHeight * renderer.getPixelRatio() / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))));
+    audio.update(dt, car, driving);
     view.update(pose, spec, car.restLength, { braking: car.braking, kmh: car.kmh, rpm: car.drivetrain.rpm, gear: car.drivetrain.label });
     if (driving) { chase.update(dt, view, car, world); hud.update(car.kmh, car.drivetrain.label, car.drivetrain.rpm, spec.redline); }
     else if (!planHalf) fly.update(dt, (x, z) => ground(x, z) + 1.2);

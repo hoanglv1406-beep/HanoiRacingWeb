@@ -32,6 +32,10 @@ export interface CarSpec {
   torqueScale: number; idleRpm: number; redline: number; engineBrake: number;
   /** Hộp số: tỉ số từng số tiến, số lùi, truyền lực cuối, thời gian sang số (giây), hiệu suất. */
   gears: number[]; reverseGear: number; finalDrive: number; shiftTime: number; efficiency: number;
+  /** Độ nảy khi leo vỉa hè và đâm tường, 1 là vừa, 0 là chết lặng. */
+  bounce: number;
+  /** Rung camera khi va: `shake` 1 là bật, `cameraShake` là độ mạnh. Âm lượng 0..1. */
+  shake: number; cameraShake: number; volume: number;
   /** Khí động: diện tích cản (m²), lực ép (m²), cản lăn. */
   dragArea: number; downforceArea: number; rolling: number;
 }
@@ -52,6 +56,7 @@ export const SPORT_CAR: CarSpec = {
   torqueCurve: [[0, 250], [1000, 320], [2500, 450], [4500, 520], [6000, 510], [7200, 455], [8000, 380]],
   torqueScale: 1, idleRpm: 950, redline: 7800, engineBrake: 0.09,
   gears: [3.6, 2.35, 1.72, 1.34, 1.08, 0.9], reverseGear: 3.3, finalDrive: 3.9, shiftTime: 0.14, efficiency: 0.9,
+  bounce: 1, shake: 1, cameraShake: 1, volume: 0.6,
   dragArea: 0.72, downforceArea: 0.9, rolling: 0.012,
 };
 
@@ -81,6 +86,12 @@ export const TUNE_GROUPS: { title: string; rows: TuneRow[] }[] = [
     { key: "assist", label: "Trợ lái drift (0 tắt, 1 bật)", min: 0, max: 1, step: 1 },
     { key: "counterSteer", label: "Tự trả lái", min: 0, max: 1, step: 0.05 },
     { key: "spinDamping", label: "Chống xoay vòng", min: 0, max: 12, step: 0.1 },
+  ] },
+  { title: "Va chạm", rows: [
+    { key: "bounce", label: "Độ nảy khi va", min: 0, max: 2, step: 0.05 },
+    { key: "shake", label: "Rung camera (0 tắt, 1 bật)", min: 0, max: 1, step: 1 },
+    { key: "cameraShake", label: "Độ rung camera", min: 0, max: 2, step: 0.05 },
+    { key: "volume", label: "Âm lượng", min: 0, max: 1, step: 0.05 },
   ] },
   { title: "Vô lăng", rows: [
     { key: "steerLow", label: "Góc lái khi chậm (độ)", min: 15, max: 45, step: 1 },

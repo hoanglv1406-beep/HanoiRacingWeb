@@ -35,6 +35,12 @@ export class DriverInput {
     window.addEventListener("blur", () => this.held.clear());
   }
 
+  /** Rung tay cầm, `strength` 0..1. Tay cầm hoặc trình duyệt không hỗ trợ thì thôi. */
+  rumble(strength: number, ms: number): void {
+    const pad = navigator.getGamepads?.().find((p) => p?.connected && p.mapping === "standard");
+    pad?.vibrationActuator?.playEffect("dual-rumble", { duration: ms, strongMagnitude: Math.min(strength, 1), weakMagnitude: Math.min(strength * 0.7, 1) }).catch(() => undefined);
+  }
+
   /** Gọi mỗi khung hình. `active` là false khi đang ở camera bay: xe đứng yên, chỉ nhận nút chức năng. */
   poll(active: boolean): Controls {
     const on = (codes: string[]) => (codes.some((code) => this.held.has(code)) ? 1 : 0);

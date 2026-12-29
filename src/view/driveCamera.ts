@@ -17,6 +17,11 @@ export class DriveCamera {
   private speed = 0;
   private reach = 1;
   private fresh = true;
+  /** Độ rung còn lại, 0..1, tắt dần. */
+  private shaking = 0;
+  private clock = 0;
+  /** Cao độ xe đã làm mượt: thân xe nảy lên xuống trong khung hình thay vì camera nảy theo. */
+  private height = 0;
   private readonly ray = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 1 });
   private readonly target = new THREE.Vector3();
   private readonly back = new THREE.Vector3();
@@ -27,7 +32,9 @@ export class DriveCamera {
 
   next(): string { this.mode = (this.mode + 1) % CAMERA_NAMES.length; this.fresh = true; return CAMERA_NAMES[this.mode]!; }
   /** Bỏ độ trễ, dùng khi xe vừa bị đặt sang chỗ khác. */
-  snap(): void { this.fresh = true; }
+  snap(): void { this.fresh = true; this.shaking = 0; }
+  /** Va càng mạnh càng rung, `strength` 0..1. */
+  shake(strength: number): void { this.shaking = Math.min(1, Math.max(this.shaking, strength)); }
 
   update(dt: number, view: CarView, car: Vehicle, world: RAPIER.World): void {
     const { camera } = this;
@@ -41,10 +48,22 @@ export class DriveCamera {
       camera.position.copy(at).applyMatrix4(view.body.matrixWorld);
       camera.quaternion.copy(view.root.quaternion).multiply(view.body.quaternion).multiply(FACE_FORWARD).multiply(this.tilt.setFromAxisAngle(this.forward.set(1, 0, 0), tilt));
     }
+    this.applyShake(dt, car);
     // Trong xe phải nhìn được vật cách mắt 10 cm.
     const near = this.mode === 2 ? 0.08 : 0.3, fov = (this.mode === 2 ? 66 : 58) + fast * 14;
     if (Math.abs(camera.fov - fov) > 0.01 || camera.near !== near) { camera.fov = fov; camera.near = near; camera.updateProjectionMatrix(); }
     this.fresh = false;
+  }
+
+  private applyShake(dt: number, car: Vehicle): void {
+    this.clock += dt;
+    const size = this.shaking ** 1.5 * car.spec.shake * car.spec.cameraShake;
+    this.shaking = Math.max(0, this.shaking - dt * 2.4);
+    if (size < 0.002) return;
+    const wave = (speed: number, phase: number) => Math.sin(this.clock * speed + phase) * 0.6 + Math.sin(this.clock * speed * 1.7 + phase * 3) * 0.4;
+    const { camera } = this, reach = this.mode === 0 ? 0.16 : 0.035;
+    camera.position.x += wave(47, 1) * size * reach; camera.position.y += wave(53, 2) * size * reach; camera.position.z += wave(43, 4) * size * reach;
+    camera.quaternion.multiply(this.tilt.setFromEuler(new THREE.Euler(wave(51, 5) * size * 0.022, wave(39, 6) * size * 0.018, wave(45, 7) * size * 0.03)));
   }
 
   private chase(ease: (rate: number) => number, view: CarView, car: Vehicle, world: RAPIER.World, fast: number): void {
@@ -53,7 +72,9 @@ export class DriveCamera {
     // Khi drift, camera nhìn lệch về hướng xe đang chạy.
     const wanted = Math.atan2(this.forward.x, this.forward.z) + car.slipAngle * 0.55;
     this.yaw += Math.atan2(Math.sin(wanted - this.yaw), Math.cos(wanted - this.yaw)) * ease(7);
-    target.copy(view.root.position); target.y += 1.15;
+    target.copy(view.root.position);
+    this.height += (target.y - this.height) * ease(5);
+    target.y = this.height + 1.15;
     back.set(-Math.sin(this.yaw), 0.17, -Math.cos(this.yaw)).normalize();
     const distance = 5.3 + fast * 1.1;
     // Nhà chắn thì kéo camera lại gần ngay, hết chắn thì lùi ra từ từ.
