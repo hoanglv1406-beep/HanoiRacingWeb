@@ -76,6 +76,7 @@ export class TunePanel {
     this.refresh();
   }
 
+  close(): void { this.root.hidden = true; }
   toggle(): boolean { this.root.hidden = !this.root.hidden; if (!this.root.hidden) document.exitPointerLock(); return !this.root.hidden; }
   private refresh(): void { for (const show of this.refreshers) show(); }
   private save(): void {

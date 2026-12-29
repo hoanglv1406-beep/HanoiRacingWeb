@@ -140,6 +140,35 @@ export class CarView {
     this.root.add(this.body);
   }
 
+  /**
+   * Bản bóng mờ của xe này, dùng chung lưới nên gần như không tốn thêm bộ nhớ. Bánh đứng yên.
+   * Vật liệu hở một nửa số điểm mẫu khử răng cưa thay vì trộn màu, nên không lộ ruột xe và không cần sắp thứ tự vẽ.
+   */
+  createGhost(spec: CarSpec): THREE.Group {
+    const ghost = new THREE.Group(), material = new THREE.MeshLambertMaterial({ color: "#8fd0ff", emissive: "#2f6fa8", alphaToCoverage: true, opacity: 0.45 });
+    this.body.updateMatrixWorld(true);
+    const inverse = this.body.matrixWorld.clone().invert();
+    this.body.traverse((node) => {
+      if (!(node instanceof THREE.Mesh) || (node.material as THREE.Material).transparent) return;
+      const mesh = new THREE.Mesh(node.geometry as THREE.BufferGeometry, material);
+      mesh.applyMatrix4(this.matrix.multiplyMatrices(inverse, node.matrixWorld)); ghost.add(mesh);
+    });
+    const wheels = this.instanced.filter(({ spins }) => spins);
+    for (const child of this.root.children) {
+      if (!(child instanceof THREE.InstancedMesh)) continue;
+      const part = wheels.find(({ matrices }) => matrices === child.instanceMatrix);
+      if (!part) continue;
+      const mesh = new THREE.InstancedMesh(child.geometry as THREE.BufferGeometry, material, 4);
+      for (let i = 0; i < 4; i += 1) {
+        const left = i % 2 === 0;
+        this.hub.set(left ? spec.halfTrack : -spec.halfTrack, spec.wheelRadius, i < 2 ? spec.frontAxle : -spec.rearAxle);
+        mesh.setMatrixAt(i, this.matrix.compose(this.hub, left ? this.turn.identity() : this.turn.copy(HALF_TURN), this.one).multiply(part.local));
+      }
+      mesh.frustumCulled = false; ghost.add(mesh);
+    }
+    return ghost;
+  }
+
   /** Hiện hoặc ẩn cả xe lẫn bóng, dùng khi đổi xe. */
   set visible(on: boolean) { this.root.visible = on; this.shadow.visible = on; }
 

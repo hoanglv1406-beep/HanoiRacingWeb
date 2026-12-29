@@ -1,0 +1,208 @@
+import { clockText } from "../race/format";
+import type { LapRecord } from "../race/records";
+import { CARS, type CarModel } from "../vehicle/cars";
+import type { Settings } from "./settings";
+
+export type GameMode = "trial" | "free";
+export type Screen = "main" | "car" | "settings" | "keys" | "pause";
+
+export interface MenuHooks {
+  play(mode: GameMode): void;
+  resume(): void; restart(): void; quit(): void;
+  /** Đổi xe đang trưng bày. */
+  car(model: CarModel): void;
+  /** Kỷ lục đang lưu của một xe. */
+  record(car: string): LapRecord | null;
+  settings(next: Settings): void;
+}
+
+const MODES: { id: GameMode | "ai"; name: string; about: string; locked?: boolean }[] = [
+  { id: "trial", name: "Tính giờ", about: "Phá kỷ lục của chính mình quanh Hồ Gươm" },
+  { id: "free", name: "Chạy tự do", about: "Cả khu phố quanh hồ, không rào chắn" },
+  { id: "ai", name: "Đua với AI", about: "Sắp có", locked: true },
+];
+const KEYS: [action: string, keyboard: string, pad: string][] = [
+  ["Ga", "W hoặc ↑", "RT"], ["Phanh, lùi", "S hoặc ↓", "LT"], ["Lái", "A D hoặc ← →", "Cần trái"], ["Phanh tay", "Space", "A"],
+  ["Đổi camera", "C", "Y"], ["Đặt lại xe", "R", "B"], ["Tạm dừng", "Esc", "Start"],
+  ["Đổi xe (chạy tự do)", "V", "RB"], ["Camera bay (chạy tự do)", "F", "View"], ["Chỉnh thông số xe", "F2", ""], ["Bảng kỹ thuật", "F3", ""], ["Toàn màn hình", "F11", ""],
+];
+/** Đầu và cuối thang của ba thanh so sánh. */
+const BARS: { label: string; text(car: CarModel): string; part(car: CarModel): number }[] = [
+  { label: "Tốc độ tối đa", text: ({ stats }) => `${stats.top} km/h`, part: ({ stats }) => stats.top / 330 },
+  { label: "Bám đường", text: ({ stats }) => `${stats.grip.toFixed(2).replace(".", ",")} g`, part: ({ stats }) => stats.grip / 1.1 },
+  { label: "Phanh 100-0", text: ({ stats }) => `${stats.brake} m`, part: ({ stats }) => 32 / stats.brake },
+];
+
+function make<K extends keyof HTMLElementTagNameMap>(tag: K, className = "", ...children: (Node | string)[]): HTMLElementTagNameMap[K] {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  node.append(...children);
+  return node;
+}
+function button(className: string, run: () => void, ...children: (Node | string)[]): HTMLButtonElement {
+  const node = make("button", className, ...children); node.type = "button";
+  node.addEventListener("click", run);
+  return node;
+}
+
+/** Menu chính, chọn xe, cài đặt, bảng phím, tạm dừng. Dùng được bằng bàn phím, chuột và tay cầm. */
+export class Menu {
+  private readonly root = make("nav", "menu");
+  private readonly screens: Record<Screen, HTMLElement>;
+  private readonly trail: Screen[] = [];
+  private readonly credits = document.querySelector<HTMLDialogElement>("#credits")!;
+  private mode: GameMode = "trial";
+  private model: CarModel = CARS[0]!;
+  private readonly title = make("h2"); private readonly name = make("h3"); private readonly bars = make("div", "bars");
+  private readonly record = make("p", "record"); private readonly go = button("primary", () => this.hooks.play(this.mode));
+  /** Nút tay cầm đang giữ và lúc được lặp lại lệnh di chuyển. */
+  private readonly held = new Set<string>();
+  private repeatAt = 0;
+
+  constructor(parent: HTMLElement, private readonly hooks: MenuHooks, private readonly settings: Settings) {
+    this.root.setAttribute("aria-label", "Menu");
+    this.screens = { main: this.main(), car: this.garage(), settings: this.options(), keys: this.help(), pause: this.pause() };
+    for (const [name, node] of Object.entries(this.screens)) { node.dataset.screen = name; node.hidden = true; this.root.append(node); }
+    this.root.hidden = true;
+    // Rê chuột tới đâu thì chọn tới đó, để chuột và bàn phím không chỉ hai chỗ khác nhau.
+    // Chuột nằm im thì không tính: đổi màn hình làm mục khác trôi vào dưới con trỏ, không được giành quyền chọn của phím.
+    this.root.addEventListener("pointermove", ({ target, movementX, movementY }) => {
+      const item = movementX || movementY ? (target as HTMLElement).closest<HTMLElement>("button, input") : null;
+      if (item && item !== document.activeElement && item.tabIndex >= 0) item.focus();
+    });
+    // Bắt trước DriverInput để phím trong menu không thành lệnh lái xe.
+    window.addEventListener("keydown", (event) => this.key(event), { capture: true });
+    parent.append(this.root);
+  }
+
+  get open(): boolean { return !this.root.hidden; }
+  get screen(): Screen | undefined { return this.trail.at(-1); }
+
+  /** Mở menu ở một màn hình gốc (main hoặc pause). */
+  show(screen: Screen): void { this.trail.length = 0; this.trail.push(screen); this.render(); }
+  hide(): void { this.root.hidden = true; if (this.credits.open) this.credits.close(); (document.activeElement as HTMLElement | null)?.blur(); }
+
+  /** Xe đang trưng bày vừa đổi từ bên ngoài. */
+  use(model: CarModel): void { this.model = model; this.renderCar(); }
+
+  private enter(screen: Screen): void { this.trail.push(screen); this.render(); }
+  private back(): void {
+    if (this.trail.length > 1) { const from = this.trail.pop()!; this.render(from); } else if (this.screen === "pause") this.hooks.resume();
+  }
+
+  private render(from?: Screen): void {
+    this.root.hidden = false;
+    for (const [name, node] of Object.entries(this.screens)) node.hidden = name !== this.screen;
+    this.root.dataset.screen = this.screen;
+    if (this.screen === "car") this.renderCar();
+    // Quay lại thì chọn đúng mục vừa vào.
+    const items = this.items();
+    (items.find((item) => from !== undefined && item.dataset.to === from) ?? items.find((item) => item.classList.contains("primary")) ?? items[0])?.focus();
+  }
+
+  private main(): HTMLElement {
+    const list = make("div", "modes");
+    for (const { id, name, about, locked } of MODES) {
+      const item = button("mode", () => { if (locked || id === "ai") return; this.mode = id; this.enter("car"); }, make("strong", "", name), make("span", "", about));
+      if (locked) item.setAttribute("aria-disabled", "true");
+      list.append(item);
+    }
+    return make("section", "", make("header", "plate", make("h1", "", "Hà Nội Racing"), make("p", "", "Vòng Hồ Gươm dài 1.731 m")), list, make("footer", "", this.link("Cài đặt", "settings"), this.link("Bảng phím", "keys"), button("small", () => this.credits.showModal(), "Credits")));
+  }
+
+  private link(label: string, to: Screen, className = "small"): HTMLButtonElement { const node = button(className, () => this.enter(to), label); node.dataset.to = to; return node; }
+  private backButton(label = "Quay lại"): HTMLButtonElement { return button("small", () => this.back(), label); }
+
+  private garage(): HTMLElement {
+    const arrow = (delta: number, label: string, sign: string) => { const node = button("arrow", () => this.turn(delta), sign); node.setAttribute("aria-label", label); node.tabIndex = -1; return node; };
+    this.name.setAttribute("aria-live", "polite");
+    return make("section", "", this.title, make("div", "picker", arrow(-1, "Xe trước", "‹"), this.name, arrow(1, "Xe sau", "›")), this.bars, this.record, this.go, make("footer", "", this.backButton()));
+  }
+
+  private turn(delta: number): void { this.hooks.car(CARS[(CARS.indexOf(this.model) + delta + CARS.length) % CARS.length]!); }
+
+  private renderCar(): void {
+    const { model } = this, best = this.hooks.record(model.id);
+    this.title.textContent = MODES.find(({ id }) => id === this.mode)!.name; this.name.textContent = model.spec.name;
+    this.bars.replaceChildren(...BARS.map(({ label, text, part }) => {
+      const fill = make("i"); fill.style.width = `${Math.round(Math.min(part(model), 1) * 100)}%`;
+      return make("div", "bar", make("span", "", label), make("b", "", text(model)), make("div", "track", fill));
+    }));
+    this.record.hidden = this.mode !== "trial";
+    this.record.textContent = best ? `Kỷ lục của xe này: ${clockText(best.time)}` : "Xe này chưa có kỷ lục";
+    this.go.textContent = this.mode === "trial" ? "Vào đua" : "Lên đường";
+  }
+
+  private options(): HTMLElement {
+    const slider = (key: keyof Settings, label: string) => {
+      const input = make("input"), value = make("output");
+      Object.assign(input, { type: "range", min: "0", max: "100", step: "5", value: String(Math.round(this.settings[key] * 100)) });
+      const show = () => { value.textContent = `${input.value}%`; };
+      input.addEventListener("input", () => { this.settings[key] = Number(input.value) / 100; show(); this.hooks.settings(this.settings); });
+      show(); input.dataset.key = key;
+      return make("label", "slider", make("span", "", label), value, input);
+    };
+    return make("section", "", make("h2", "", "Cài đặt"), slider("volume", "Âm lượng"), slider("shake", "Rung camera khi va chạm"), make("footer", "", this.backButton()));
+  }
+
+  private help(): HTMLElement {
+    const table = make("table", "", make("thead", "", make("tr", "", ...["", "Bàn phím", "Tay cầm"].map((text) => make("th", "", text)))));
+    table.append(make("tbody", "", ...KEYS.map(([action, keyboard, pad]) => make("tr", "", make("th", "", action), make("td", "", keyboard), make("td", "", pad)))));
+    return make("section", "", make("h2", "", "Bảng phím"), table, make("footer", "", this.backButton()));
+  }
+
+  private pause(): HTMLElement {
+    return make("section", "", make("h2", "", "Tạm dừng"), make("div", "list",
+      button("primary", () => this.hooks.resume(), "Tiếp tục"), button("", () => this.hooks.restart(), "Chạy lại từ đầu"), this.link("Cài đặt", "settings", ""), this.link("Bảng phím", "keys", ""), button("", () => this.hooks.quit(), "Về menu chính")));
+  }
+
+  // ---- di chuyển bằng phím và tay cầm
+
+  private items(): HTMLElement[] {
+    return this.screen ? [...this.screens[this.screen].querySelectorAll<HTMLElement>("button:not([tabindex='-1']), input")].filter((item) => item.offsetParent !== null) : [];
+  }
+
+  private move(direction: "up" | "down" | "left" | "right"): void {
+    const items = this.items(), current = document.activeElement as HTMLElement, at = items.indexOf(current), step = direction === "up" || direction === "left" ? -1 : 1;
+    if (direction === "left" || direction === "right") {
+      if (current instanceof HTMLInputElement) { if (step < 0) current.stepDown(); else current.stepUp(); current.dispatchEvent(new Event("input", { bubbles: true })); return; }
+      if (this.screen === "car") { this.turn(step); return; }
+    }
+    items[at < 0 ? 0 : (at + step + items.length) % items.length]?.focus();
+  }
+
+  private key(event: KeyboardEvent): void {
+    // Hộp thoại Credits tự lo Esc, Tab và cuộn.
+    if (this.credits.open) { event.stopImmediatePropagation(); return; }
+    if (!this.open || event.ctrlKey || event.metaKey || event.altKey || /^F\d+$/.test(event.code)) return;
+    event.stopImmediatePropagation();
+    const direction = ({ ArrowUp: "up", KeyW: "up", ArrowDown: "down", KeyS: "down", ArrowLeft: "left", KeyA: "left", ArrowRight: "right", KeyD: "right" } as const)[event.code as "KeyW"];
+    if (direction) { event.preventDefault(); this.move(direction); }
+    else if (event.code === "Escape") { event.preventDefault(); if (!event.repeat) this.back(); }
+    else if ((event.code === "Enter" || event.code === "Space") && (event.repeat || !this.items().includes(document.activeElement as HTMLElement))) { event.preventDefault(); if (!event.repeat) this.items()[0]?.focus(); }
+  }
+
+  /** Gọi mỗi khung hình khi menu đang mở. */
+  poll(now: number): void {
+    const pad = navigator.getGamepads?.().find((p) => p?.connected && p.mapping === "standard");
+    if (!pad) { this.held.clear(); return; }
+    const [x = 0, y = 0] = pad.axes, down = (i: number) => pad.buttons[i]?.pressed ?? false;
+    const wants = { up: down(12) || y < -0.6, down: down(13) || y > 0.6, left: down(14) || x < -0.6, right: down(15) || x > 0.6, ok: down(0), back: down(1), start: down(9) };
+    for (const [name, on] of Object.entries(wants) as [keyof typeof wants, boolean][]) {
+      const fresh = on && !this.held.has(name), moving = name === "up" || name === "down" || name === "left" || name === "right";
+      if (!on) { this.held.delete(name); continue; }
+      this.held.add(name);
+      if (!fresh && !(moving && now > this.repeatAt)) continue;
+      if (moving) this.repeatAt = now + (fresh ? 420 : 130);
+      if (this.credits.open) { if (moving) this.credits.scrollBy({ top: name === "up" ? -80 : 80 }); else if (fresh) this.credits.close(); continue; }
+      if (moving) this.move(name);
+      else if (name === "ok") { const items = this.items(), current = document.activeElement as HTMLElement; if (items.includes(current)) current.click(); else items[0]?.focus(); }
+      else if (name === "back") this.back();
+      else if (this.screen === "pause") this.hooks.resume();
+      if (!this.open) return;
+    }
+  }
+
+  /** Nút tay cầm đang giữ lúc mở menu (ví dụ Start) coi như đã xử lý. */
+  settle(): void { for (const name of ["ok", "back", "start", "up", "down", "left", "right"]) this.held.add(name); this.repeatAt = Infinity; }
+}

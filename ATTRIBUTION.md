@@ -28,5 +28,8 @@ Dữ liệu dẫn xuất trong `data/geojson` và `public/map` theo ODbL 1.0: n�
 ## Âm thanh
 Tiếng va, quẹt, lốp rít được tổng hợp trong `src/view/carAudio.ts`, không dùng file của ai.
 
+## Phông chữ
+[Barlow Semi Condensed](https://github.com/jpt/barlow), © 2017 The Barlow Project Authors, giấy phép SIL Open Font License 1.1, lấy qua gói `@fontsource/barlow-semi-condensed`.
+
 ## Phần mềm
 three.js (MIT), Rapier (Apache-2.0), meshoptimizer (MIT), glTF Transform (MIT), Basis Universal transcoder trong `public/basis` (Apache-2.0).

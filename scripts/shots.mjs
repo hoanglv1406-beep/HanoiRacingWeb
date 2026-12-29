@@ -20,7 +20,7 @@ try {
   page.on("pageerror", (e) => problems.push(`pageerror: ${e.message}`));
   page.on("requestfailed", (r) => problems.push(`requestfailed: ${r.url()}`));
   const start = Date.now();
-  await page.goto("http://localhost:5198/", { waitUntil: "load", timeout: 30000 });
+  await page.goto("http://localhost:5198/?vao=tu-do", { waitUntil: "load", timeout: 30000 });
   await page.waitForFunction(() => window.__view?.ready(), { timeout: 30000 });
   const report = { gpu: await page.evaluate(() => window.__smoke.gpu), loadMs: Date.now() - start, shots: {} };
 
@@ -49,7 +49,7 @@ try {
 
   // Điều khiển thật: bấm để khóa chuột, giữ W phải bay đi, lăn chuột phải đổi tốc độ.
   const hud = () => page.$eval("#status", (el) => el.textContent.split("\n")[1]);
-  await page.keyboard.press("Digit0");
+  await page.keyboard.press("F3"); await page.keyboard.press("Digit0");
   await new Promise((r) => setTimeout(r, 400));
   const before = await hud();
   await page.mouse.click(960, 540);

@@ -1,4 +1,4 @@
-// Đo FPS trung bình và 1% thấp ở ba tình huống, trong Chrome thật ép card NVIDIA. Cần `npm run build` trước. Khoảng 1 phút.
+// Đo FPS trung bình và 1% thấp ở bốn tình huống (chạy thường, drift, va chạm, tính giờ có bóng mờ), trong Chrome thật ép card NVIDIA. Cần `npm run build` trước. Khoảng 1 phút.
 // Có kèm một trang trống làm đối chứng: trang trống cũng tụt thì chỗ khựng là do máy đang bận, không phải do game.
 //   node scripts/fps-test.mjs [giây mỗi tình huống, mặc định 14] [sport|sedan|suv] [fullscreen|maximized]
 // Khung hình chậm được ghi kèm thời gian từng phần việc (src/core/frameLog.ts) để biết nguyên nhân.
@@ -23,12 +23,12 @@ function summary(rows) {
 }
 
 try {
-  mkdirSync("artifacts/gd2", { recursive: true });
+  mkdirSync("artifacts/gd3", { recursive: true });
   server = await preview({ build: { outDir: process.env.DIST ?? "dist" }, preview: { port: 5196 }, logLevel: "warn" });
   const opened = await openChrome(mode), { page } = opened; browser = opened.browser;
   page.on("console", (m) => { if (["error", "warn"].includes(m.type())) problems.push(m.text()); });
   page.on("pageerror", (e) => problems.push(e.message));
-  await page.goto("http://localhost:5196/", { waitUntil: "load" });
+  await page.goto("http://localhost:5196/?vao=tu-do", { waitUntil: "load" });
   await page.waitForFunction(() => window.__drive?.ready(), { timeout: 30000 });
   report.view = await page.evaluate((m) => `${m} ${innerWidth}x${innerHeight}`, mode);
   report.gpu = (await page.evaluate(() => window.__smoke.gpu)).vendor;
@@ -60,10 +60,22 @@ try {
     await page.bringToFront(); await wait(700); await run(name);
   }
   report["trang trống"] = summary(empty);
+  // Tính giờ, đủ HUD, rào chắn và bóng mờ. Chạy nhanh một vòng trước để có bóng mờ, rồi đo ở tốc độ thật.
+  const go = async (text) => { await page.evaluate((t) => [...document.querySelectorAll(".menu button")].find((el) => el.offsetParent && el.textContent.startsWith(t)).click(), text); await wait(300); };
+  const lap = () => page.waitForFunction(() => window.__race.state().events.some((e) => e.kind === "lap"), { timeout: 40000 });
+  await page.keyboard.press("Escape"); await wait(300); await go("Về menu"); await go("Tính giờ"); await go("Vào đua");
+  await page.evaluate(() => { window.__drive.autopilot(true); window.__race.allowPilotRecord(); window.__race.speed = 8; }); await lap();
+  await page.evaluate(() => { window.__race.speed = 1; }); await wait(1000);
+  const race = await page.evaluate((ms) => new Promise((done) => {
+    const { frames } = window.__drive; let calls = 0, triangles = 0, ghost = 0, n = 0;
+    const watch = setInterval(() => { const v = window.__view.stats(); calls = Math.max(calls, v.calls); triangles = Math.max(triangles, v.triangles); ghost += window.__race.state().ghost; n += 1; }, 500);
+    frames.start(); setTimeout(() => { clearInterval(watch); done({ rows: frames.stop(), calls, triangles, ghost: ghost / n }); }, ms);
+  }), seconds * 1000);
+  report["đua"] = { ...summary(race.rows), calls: race.calls, triangles: race.triangles, ghostShown: race.ghost };
 } finally {
   report.problems = problems;
-  writeFileSync(`artifacts/gd2/fps-${only ?? "sport"}-${mode}.json`, JSON.stringify(report, null, 1));
+  writeFileSync(`artifacts/gd3/fps-${only ?? "sport"}-${mode}.json`, JSON.stringify(report, null, 1));
   console.log(report.view, report.gpu, "lỗi console:", problems.length, ...problems);
-  for (const name of ["trang trống", "thường", "drift", "va"]) if (report[name]) { const { meanParts, slowParts, slowest, ...r } = report[name]; console.log(name, JSON.stringify(r), ...(name === "trang trống" ? [] : ["\n  TB từng phần", JSON.stringify(meanParts), "\n  1% chậm nhất", JSON.stringify(slowParts)])); }
+  for (const name of ["trang trống", "thường", "drift", "va", "đua"]) if (report[name]) { const { meanParts, slowParts, slowest, ...r } = report[name]; console.log(name, JSON.stringify(r), ...(name === "trang trống" ? [] : ["\n  TB từng phần", JSON.stringify(meanParts), "\n  1% chậm nhất", JSON.stringify(slowParts)])); }
   await browser?.close(); await server?.close();
 }

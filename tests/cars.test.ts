@@ -39,7 +39,7 @@ function measure(spec: CarSpec) {
   };
 }
 
-describe.each(CARS)("$id", ({ id, spec }) => {
+describe.each(CARS)("$id", ({ id, spec, stats }) => {
   let m: ReturnType<typeof measure>;
   beforeAll(() => { m = measure(spec); record(`xe-${id}`, m); }, 30_000);
   const between = (v: number, low: number, high: number) => { expect(v).toBeGreaterThanOrEqual(low); expect(v).toBeLessThanOrEqual(high); };
@@ -47,6 +47,10 @@ describe.each(CARS)("$id", ({ id, spec }) => {
 
   it("0-100, phanh 100-0, tốc độ tối đa đúng loại xe", () => {
     between(m.sprint, range.sprint[0]!, range.sprint[1]!); between(m.brake, range.brake[0]!, range.brake[1]!); between(m.top, range.top[0]!, range.top[1]!);
+  });
+
+  it("số ghi trong menu chọn xe đúng với số đo", () => {
+    expect(Math.abs(stats.top / m.top - 1)).toBeLessThan(0.02); expect(Math.abs(stats.brake / m.brake - 1)).toBeLessThan(0.03); expect(Math.abs(stats.grip / m.corners[1]!.g - 1)).toBeLessThan(0.03);
   });
 
   it("cua bán kính 25 m: 40 km/h bám đường, càng nhanh càng trượt ra ngoài", () => {

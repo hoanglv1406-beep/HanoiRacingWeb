@@ -2,14 +2,16 @@
 
 Cập nhật: 2026-12-30
 
-**Đang ở:** GĐ2 xong cả 3 xe, đã gộp vào `main`, tag `gd2-done`. Chờ người dùng duyệt để sang GĐ3.
+**Đang ở:** GĐ3 phần A (luật đua, tính giờ, menu) xong trên nhánh `gd3-dua`, chờ người dùng duyệt. Chưa làm xe AI.
 
 | Giai đoạn | Trạng thái |
 | --- | --- |
 | Khởi tạo | Xong |
 | GĐ1 Map khối Hồ Gươm | Xong, đã duyệt 2026-12-29 |
-| GĐ2 Xe | Xong cả 3 xe, chờ duyệt |
-| GĐ3 đến GĐ6 | Chưa bắt đầu |
+| GĐ2 Xe | Xong cả 3 xe, tag `gd2-done` |
+| GĐ3 phần A: luật đua, tính giờ, menu | Xong, chờ duyệt |
+| GĐ3 phần B: xe AI | Chưa bắt đầu |
+| GĐ4 đến GĐ6 | Chưa bắt đầu |
 
 ## Máy
 - i5-12450H (8 nhân, 12 luồng), RAM 7,7 GB dùng được, Intel UHD + RTX 4050 Laptop 6 GB, ổ C trống 210 GB.
@@ -17,6 +19,35 @@ Cập nhật: 2026-12-30
 - Thư viện bản đồ Python (pyproj, shapely, rasterio, scipy, overturemaps...) đều có bản cài sẵn cho Python 3.14; đã cài vào `.venv`, danh sách ở `tools/map/requirements.txt`.
 
 - Chrome đã chạy mặc định trên RTX 4050 (người dùng đã đổi trong Windows Settings).
+
+## Kết quả GĐ3 phần A: luật đua, tính giờ, menu (chưa có xe AI)
+Nhánh `gd3-dua`, chưa gộp vào `main`. Số đo lấy từ Chrome thật, RTX 4050, 1920x1080, bằng `node scripts/race-test.mjs` và `fps-test.mjs`; kết quả thô ở `artifacts/gd3/`.
+
+| Tiêu chí | Thể thao | Sedan | SUV |
+| --- | --- | --- | --- |
+| Tự chạy 3 vòng trong Chrome (giây) | 68,890 / 65,833 / 65,833 | 78,699 / 73,650 / 73,650 | 81,468 / 76,661 / 76,784 |
+| Lệch so với mô phỏng độc lập | dưới 0,01 giây | dưới 0,01 giây | dưới 0,01 giây |
+| Đủ 14 checkpoint mỗi vòng, không phạt oan | đạt | đạt | đạt |
+| Kỷ lục còn nguyên sau khi tải lại trang, có bóng mờ | đạt | đạt | đạt |
+| Kéo Space khi vào cua (trong Chrome) | drift dài như cũ | trượt 13,4 độ rồi ổn định | trượt 13,3 độ rồi ổn định |
+| FPS / 1% thấp: chạy thường | 144 / 135 | 144 / 138 | 144 / 128 |
+| FPS / 1% thấp: drift | 144 / 138 | 144 / 137 | 144 / 129 |
+| FPS / 1% thấp: va chạm | 144 / 137 | 144 / 130 | 144 / 136 |
+| FPS / 1% thấp: tính giờ, có rào và bóng mờ | 144 / 135 | 144 / 138 | 144 / 136 |
+
+- **Chống ăn gian:** 12 kiểu trong mô phỏng (`tests/raceLaps.test.ts`) và 4 kiểu bằng phím thật trong Chrome, không kiểu nào được thêm vòng. Cắt vỉa hè từ 6 m: +3 giây và vòng đó không tính kỷ lục. Ra khỏi đường quá xa hoặc quá lâu, hoặc nhấn R: về checkpoint cuối, +2 giây.
+- **Vào ra menu và đua lại 20 lần:** tab 138 MB lúc đầu, 133 MB lúc cuối; heap 15,8 đến 16,7 MB. Số lưới trên GPU không lần nào vượt số lưới còn dùng trong cảnh.
+- **Nạp sẵn 3 xe:** đổi xe lần đầu còn 7 ms mỗi khung (trước là 0,1 đến 0,2 giây). Nguyên nhân cũ là mở loa ở phím đầu tiên (45 ms) và lần đầu vẽ chữ HUD (70 ms). Nay cả hai làm trước khi vào đua.
+- **Vẽ:** tối đa 124 draw call, 325 nghìn tam giác khi tính giờ.
+- **Đường đua:** 1.731 m, đúng chiều một chiều trong OSM, 23 đoạn rào chắn sinh tự động ở miệng các ngã rẽ, 6 ô xuất phát. Chạy tự do thì bỏ hết rào, vạch và cổng.
+- **Kỷ lục** lưu trong trình duyệt, riêng từng xe. Xe đã chỉnh trong F2 hoặc để máy tự lái thì không được tính.
+- **Dev server:** `vite.config.ts` mới, bỏ qua `.venv`, `artifacts`, `data`. Trước đó `npm run dev` và `smoke` đứng hơn 25 giây vì quét gần 8.000 file.
+- **Test:** 105/105 qua, gồm toàn bộ 75 test cũ. Các bài thử trong Chrome của GĐ1, GĐ2 chạy lại đều đạt.
+
+### Còn lại của phần A
+- Tay cầm mới thử bằng tay cầm giả lập, chưa thử tay cầm thật.
+- Tiếng bíp mới kiểm tra là loa đã mở, chưa ai nghe thử.
+- Đua với AI có trong menu nhưng khóa, để phần B.
 
 ## Kết quả GĐ2: cả 3 xe
 Số đo mô phỏng lấy từ `npm test`, ghi ở `artifacts/gd2/xe-<id>.json`.
@@ -64,7 +95,7 @@ Lượt 47, Phố Vọng Hà (x 426,6, z -455,5). Xe nằm ngang giữa hai dãy
 - Bộ thông số F2: lúc kiểm tra, Chrome ở `localhost:5173` chưa có bộ nào được lưu, nên giữ mặc định.
 
 ### Còn lại của GĐ2
-- Lần đầu đổi sang sedan trong mỗi phiên còn khựng 0,1 đến 0,2 giây, chưa rõ nguyên nhân. SUV và các lần sau thì không.
+- Lần đầu đổi sang sedan khựng 0,1 đến 0,2 giây: đã sửa ở GĐ3 phần A.
 - Model sedan và SUV đơn giản hơn xe thể thao (6 đến 7 nghìn tam giác), nhìn gần sẽ thấy.
 - Tay cầm thật và rung tay cầm chưa thử. Tắt trợ lái drift thì xe rất dễ quay vòng.
 

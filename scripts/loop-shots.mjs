@@ -19,7 +19,7 @@ try {
   const page = await browser.newPage();
   page.on("console", (m) => { if (["error", "warn"].includes(m.type())) problems.push(m.text()); });
   page.on("pageerror", (e) => problems.push(e.message));
-  await page.goto("http://localhost:5197/", { waitUntil: "load", timeout: 30000 });
+  await page.goto("http://localhost:5197/?vao=tu-do", { waitUntil: "load", timeout: 30000 });
   await page.waitForFunction(() => window.__view?.ready(), { timeout: 30000 });
   for (const s of spots) {
     const [x, y, z, left, right] = points[s], [tx, ty, tz] = points[(s + 40) % length];

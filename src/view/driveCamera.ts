@@ -13,6 +13,8 @@ const FACE_FORWARD = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0
 /** Ba camera lái xe. Luôn bám theo vị trí xe đã nội suy nên không rung ở màn hình trên 60 Hz. */
 export class DriveCamera {
   mode = 0;
+  /** Độ rung chung trong Cài đặt, nhân với độ rung riêng của xe. */
+  shakeLevel = 1;
   private yaw = 0;
   private speed = 0;
   private reach = 1;
@@ -57,7 +59,7 @@ export class DriveCamera {
 
   private applyShake(dt: number, car: Vehicle): void {
     this.clock += dt;
-    const size = this.shaking ** 1.5 * car.spec.shake * car.spec.cameraShake;
+    const size = this.shaking ** 1.5 * car.spec.shake * car.spec.cameraShake * this.shakeLevel;
     this.shaking = Math.max(0, this.shaking - dt * 2.4);
     if (size < 0.002) return;
     const wave = (speed: number, phase: number) => Math.sin(this.clock * speed + phase) * 0.6 + Math.sin(this.clock * speed * 1.7 + phase * 3) * 0.4;
