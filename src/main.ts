@@ -1,6 +1,7 @@
 import RAPIER from "@dimforge/rapier3d-compat";
 import * as THREE from "three";
 import { createFixedStep, STEP } from "./core/fixedStep";
+import { FrameLog } from "./core/frameLog";
 import { type GpuInfo, readGpu } from "./core/gpu";
 import { Hud } from "./ui/hud";
 import { TunePanel } from "./ui/tunePanel";
@@ -40,6 +41,8 @@ declare global {
       /** Đặt xe lên tuyến đua, tại mét thứ s, xoay lệch `turn` radian (dương là trái), đang chạy sẵn `kmh`. */
       placeOnLoop(s: number, turn?: number, kmh?: number): void;
       state(): DriveState;
+      /** Ghi thời gian từng phần của mỗi khung hình, xem core/frameLog.ts. */
+      frames: FrameLog;
     };
   }
 }
@@ -234,7 +237,9 @@ async function start(status: HTMLElement, place: HTMLElement, help: HTMLElement)
     stats: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, tiles: tiles.count, geometries: renderer.info.memory.geometries }),
   };
 
+  const frames = new FrameLog();
   window.__drive = {
+    frames,
     ready: () => onGround && tiles.idle,
     autopilot: setPiloting,
     camera: (mode) => { chase.mode = mode; chase.snap(); },
@@ -259,15 +264,17 @@ async function start(status: HTMLElement, place: HTMLElement, help: HTMLElement)
 
   const advance = createFixedStep(() => {
     const begin = performance.now(), { x, y, z } = car.current.position;
-    colliders.update(x, z);
+    frames.time("ground", () => colliders.update(x, z));
     onGround = colliders.ready(x, z);
     // Mặt đường dưới xe chưa tải xong thì giữ xe đứng yên, không cho rơi.
     if (onGround) {
       const { controls } = input;
       if (piloting && (controls.throttle > 0 || controls.brake > 0)) { piloting = false; hud.say("Bạn đang lái"); }
-      car.step(STEP, piloting ? pilot.update(car) : controls);
-      world.step();
-      car.afterStep();
+      frames.time("physics", () => {
+        car.step(STEP, piloting ? pilot.update(car) : controls);
+        world.step();
+        car.afterStep();
+      });
       effects.trace(car);
     }
     if (y < ground(x, z) - 4) { falls += 1; resetCar(); }
@@ -278,7 +285,7 @@ async function start(status: HTMLElement, place: HTMLElement, help: HTMLElement)
   let last = performance.now(), sinceStream = 1, sinceHud = 0, hudFrames = 0;
   renderer.setAnimationLoop((now) => {
     const dt = Math.min((now - last) / 1000, 0.1);
-    last = now;
+    last = now; frames.frame(now);
     input.poll(driving);
     pose.blend(car.previous, car.current, advance(dt));
     for (const event of car.events) {
@@ -288,14 +295,14 @@ async function start(status: HTMLElement, place: HTMLElement, help: HTMLElement)
       chase.shake(strength); input.rumble(strength, event.kind === "wall" ? 260 : 90);
     }
     hits += car.events.length; car.events.length = 0;
-    effects.update(dt, car, window.innerHeight * renderer.getPixelRatio() / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))));
+    frames.time("effects", () => effects.update(dt, car, window.innerHeight * renderer.getPixelRatio() / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)))));
     audio.update(dt, car, driving);
-    view.update(dt, contactPoints, pose, spec, car.restLength, { braking: car.braking, kmh: car.kmh, rpm: car.drivetrain.rpm, gear: car.drivetrain.label });
-    if (driving) { chase.update(dt, view, car, world); hud.update(car.kmh, car.drivetrain.label, car.drivetrain.rpm, spec.redline); }
+    frames.time("view", () => view.update(dt, contactPoints, pose, spec, car.restLength, { braking: car.braking, kmh: car.kmh, rpm: car.drivetrain.rpm, gear: car.drivetrain.label }));
+    if (driving) { chase.update(dt, view, car, world); frames.time("hud", () => hud.update(car.kmh, car.drivetrain.label, car.drivetrain.rpm, spec.redline)); }
     else if (!planHalf) fly.update(dt, (x, z) => ground(x, z) + 1.2);
     sinceStream += dt; sinceHud += dt; hudFrames += 1;
-    if (sinceStream > 0.1) { sinceStream = 0; stream(); }
-    renderer.render(scene, planHalf ? plan : camera);
+    if (sinceStream > 0.1) { sinceStream = 0; frames.time("stream", stream); }
+    frames.time("render", () => renderer.render(scene, planHalf ? plan : camera));
     smoke.frames += 1;
     if (sinceHud > 0.25) {
       const { x, y, z } = driving ? car.current.position : camera.position, { lat, lon } = toLatLon(manifest, x, z);

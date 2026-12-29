@@ -5,8 +5,8 @@
 //   node scripts/drive-test.mjs vong    tự chạy 3 vòng hồ, đo FPS, RAM, độ rung, đổi cả 3 camera (khoảng 3,5 phút)
 import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
-import puppeteer from "puppeteer-core";
 import { preview } from "vite";
+import { openChrome } from "./browser.mjs";
 
 const OUT = "artifacts/gd2", part = process.argv[2] ?? "phim";
 const problems = [], report = {};
@@ -238,13 +238,7 @@ async function laps(page) {
 mkdirSync(OUT, { recursive: true });
 try {
   server = await preview({ preview: { port: 5195 }, logLevel: "warn" });
-  browser = await puppeteer.launch({
-    executablePath: "C:/Program Files/Google/Chrome/Application/chrome.exe", headless: false, protocolTimeout: 300000,
-    defaultViewport: { width: 1920, height: 1080 }, args: ["--window-size=1940,1180", "--no-first-run", "--force_high_performance_gpu",
-      // Cửa sổ bị ứng dụng khác che thì Chrome ngừng vẽ, bài đo sẽ treo.
-      "--disable-features=CalculateNativeWinOcclusion", "--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-background-timer-throttling"],
-  });
-  const page = await browser.newPage();
+  const opened = await openChrome("fullscreen", { protocolTimeout: 300000 }), { page } = opened; browser = opened.browser;
   page.on("console", (m) => { if (["error", "warn"].includes(m.type())) problems.push(`${m.type()}: ${m.text()}`); });
   page.on("pageerror", (e) => problems.push(`pageerror: ${e.message}`));
   page.on("requestfailed", (r) => problems.push(`requestfailed: ${r.url()}`));
