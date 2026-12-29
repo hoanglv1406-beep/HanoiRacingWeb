@@ -6,7 +6,7 @@ const GROUND = 1, SOLID = 2, CAR = 4, INVISIBLE = 8;
 const groups = (member: number, filter: number) => (member << 16) | filter;
 export const GROUND_GROUPS = groups(GROUND, CAR);
 export const SOLID_GROUPS = groups(SOLID, CAR);
-const INVISIBLE_GROUPS = groups(INVISIBLE, CAR);
+export const INVISIBLE_GROUPS = groups(INVISIBLE, CAR);
 export const CAR_GROUPS = groups(CAR, GROUND | SOLID | CAR | INVISIBLE);
 /** Tia bánh xe chỉ dò mặt đất, tia camera chỉ dò nhà (tường vô hình thì nhìn xuyên qua). */
 export const WHEEL_RAY = groups(CAR, GROUND);
