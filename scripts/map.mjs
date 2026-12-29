@@ -1,0 +1,18 @@
+// Dựng lại toàn bộ map: tải dữ liệu còn thiếu, dựng, nén, giải nén, kiểm tra.
+// Cần .venv: python -m venv .venv && .venv/Scripts/pip install -r tools/map/requirements.txt
+import { spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
+
+const python = [".venv/Scripts/python.exe", ".venv/bin/python"].find((path) => existsSync(path));
+if (!python) throw new Error("Chưa có .venv, xem dòng đầu scripts/map.mjs");
+const steps = [
+  [python, "-X", "utf8", "tools/map/fetch.py"],
+  [python, "-X", "utf8", "tools/map/build.py"],
+  [process.execPath, "scripts/compress-map.mjs"],
+  [process.execPath, "scripts/decode-map.mjs"],
+  [python, "-X", "utf8", "tools/map/verify.py"],
+];
+for (const [command, ...args] of steps) {
+  const { status } = spawnSync(command, args, { stdio: "inherit" });
+  if (status !== 0) process.exit(status ?? 1);
+}

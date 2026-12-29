@@ -7,3 +7,5 @@ __pycache__/
 artifacts/
 # Dữ liệu bản đồ tải về, tạo lại được bằng script
 data/raw/
+# Bản dựng trung gian của map
+data/build/
