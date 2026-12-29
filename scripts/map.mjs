@@ -12,6 +12,7 @@ const steps = [
   [process.execPath, "scripts/decode-map.mjs"],
   [python, "-X", "utf8", "tools/map/verify.py"],
   [python, "-X", "utf8", "tools/map/race_loop.py"],
+  [python, "-X", "utf8", "tools/map/colliders.py"],
 ];
 for (const [command, ...args] of steps) {
   const { status } = spawnSync(command, args, { stdio: "inherit" });
