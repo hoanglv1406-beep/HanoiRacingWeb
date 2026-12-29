@@ -1,14 +1,14 @@
 # TRẠNG THÁI
 
-Cập nhật: 2026-12-29
+Cập nhật: 2026-12-30
 
-**Đang ở:** GĐ2, xe thể thao đã xong trên nhánh `gd2-xe`, đã sửa độ bám, drift, va chạm theo góp ý, chờ người dùng lái thử lại. Chưa làm sedan và SUV (người dùng yêu cầu làm 1 xe trước).
+**Đang ở:** GĐ2 xong cả 3 xe, đã gộp vào `main`, tag `gd2-done`. Chờ người dùng duyệt để sang GĐ3.
 
 | Giai đoạn | Trạng thái |
 | --- | --- |
 | Khởi tạo | Xong |
 | GĐ1 Map khối Hồ Gươm | Xong, đã duyệt 2026-12-29 |
-| GĐ2 Xe | Xe thể thao xong, chờ duyệt; sedan và SUV chưa làm |
+| GĐ2 Xe | Xong cả 3 xe, chờ duyệt |
 | GĐ3 đến GĐ6 | Chưa bắt đầu |
 
 ## Máy
@@ -18,8 +18,58 @@ Cập nhật: 2026-12-29
 
 - Chrome đã chạy mặc định trên RTX 4050 (người dùng đã đổi trong Windows Settings).
 
-## Kết quả GĐ2: xe thể thao
-Bản 2, sửa theo góp ý lái thử của người dùng: xe bám quá không drift được, va chạm không có phản ứng.
+## Kết quả GĐ2: cả 3 xe
+Số đo mô phỏng lấy từ `npm test`, ghi ở `artifacts/gd2/xe-<id>.json`.
+
+| Tiêu chí | Thể thao | Sedan | SUV |
+| --- | --- | --- | --- |
+| 0-100 km/h, bãi phẳng | 4,15 giây | 7,85 giây | 8,37 giây |
+| 0-100 km/h, trong Chrome trên Đinh Tiên Hoàng | 4,06 giây | 7,80 giây | 8,29 giây |
+| Phanh 100-0, bãi phẳng | 34,1 m | 40,1 m | 45,0 m |
+| Tốc độ tối đa | 313 km/h | 223 km/h | 208 km/h |
+| Thân nghiêng khi hết lái ở 60 km/h | 1,6 độ | 4,6 độ | 7,4 độ |
+| Cua bán kính 25 m, lệch ra ngoài ở 40 / 55 / 80 km/h | 0,0 / 1,4 / 30,5 m | 0,0 / 3,7 / 36,5 m | 0,1 / 8,9 / 40,0 m |
+| Drift bằng phím, giữ được 20-40 độ rồi thoát ra | 10/10 | 0/10 (cố ý khó văng) | 0/10 (cố ý khó văng) |
+| Tường 15 / 45 / 90 độ ở 50 km/h, mất tốc độ | 8 / 59 / 80% | 9 / 53 / 88% | 9 / 46 / 85% |
+| Leo vỉa hè thẳng 20 / 50 / 80 km/h, còn lại | 17,9 / 47,1 / 75,8 | 17,7 / 47,1 / 75,8 | 18,3 / 48,5 / 78,1 |
+| Tự chạy 3 vòng (mô phỏng), không kẹt | 68,6 / 65,8 / 65,8 giây | 78,5 / 73,7 / 73,7 giây | 81,2 / 76,8 / 76,8 giây |
+| Lái phá 60 lượt khắp map | 0 lọt, 0 lật, 0 kẹt | 0 lọt, 0 lật, 0 kẹt | 0 lọt, 0 lật, 0 kẹt |
+
+### FPS, toàn màn hình 1920x1080, RTX 4050
+FPS trung bình / 1% thấp, đo bằng `node scripts/fps-test.mjs 12 <xe>`. Trang trống trên cùng máy: 144 / 130 đến 132, là mức trần.
+
+| Tình huống | Thể thao | Sedan | SUV |
+| --- | --- | --- | --- |
+| Chạy thường | 144 / 138 | 143 / 95 | 143 / 87 |
+| Drift nhiều khói | 144 / 109 | 143 / 75 | 143 / 78 |
+| Va chạm liên tục | 143 / 73 | 143 / 84 | 143 / 84 |
+
+1% thấp dao động nhiều giữa các lần đo vì chỉ tính trên khoảng 17 khung hình chậm nhất. Các lần đo khác trong ngày, sau khi tối ưu, thấp nhất là 69.
+
+Ba vòng quanh hồ trong Chrome, mỗi vòng một xe, đổi xe và camera khi đang chạy: 68,6 / 73,3 / 76,4 giây; 142,7 FPS, 1% thấp 75,6; 0 lần rơi, 0 khung hình rời đất, 0 lần kẹt; lệch tim đường tối đa 1,96 m; tối đa 128 draw call và 301 nghìn tam giác; RAM tab sau từng vòng 203, 157, 174 MB.
+
+Trước khi tối ưu, 1% thấp là 55 (drift) và 44 (va chạm). Nguyên nhân và cách sửa:
+- Số 34,7 của lần trước đo sai một phần: cửa sổ test to hơn màn hình nên Windows phải thu nhỏ ảnh. Nay cửa sổ vừa màn hình.
+- Tải thừa lên GPU mỗi khung hình: ma trận bánh xe, đồng hồ trong xe, toàn bộ mảng hạt khói. Nay chỉ tải phần thay đổi.
+- Dựng va chạm mặt đất của cả ô một lần mất 20 đến 28 ms. Nay chia 36 mảnh, dựng dần; test chạy 310 km/h vẫn luôn kịp.
+- Lần đầu đổi xe đứng hình 0,92 giây vì lúc đó mới tải và biên dịch. Nay chuẩn bị sẵn cả 3 xe lúc mở game.
+
+### Lần kẹt trong 60 lượt
+Lượt 47, Phố Vọng Hà (x 426,6, z -455,5). Xe nằm ngang giữa hai dãy nhà cách nhau khoảng 6 m, tiến hay lùi đều chạm tường. Đây là lòng đường thật chứ không phải khe giữa nhà, nên không chặn lại. Đã sửa: tì tường mà gần đứng yên quá 0,35 giây thì xe tự xoay dọc theo tường (`Vehicle.unstick`). Test phố hẹp: cả 3 xe tự thoát trong 1,4 đến 3 giây.
+
+### Sedan và SUV
+- Dùng chung `Vehicle`, lốp, va chạm, hiệu ứng. Khác nhau ở `src/vehicle/sedan.ts`, `suv.ts` và model. `cars.ts` là danh sách xe, thêm xe mới ở đó.
+- Model từ "Generic passenger car pack" của Comrade1280, CC BY 4.0, đã ghi `ATTRIBUTION.md` và Credits. Dựng lại bằng `scripts/build-pack-cars.mjs`. Texture là WebP 512 chứ không phải KTX2 vì máy chưa có công cụ nén; hai file 0,19 và 0,17 MB.
+- Phím V (hoặc RB trên tay cầm) đổi xe tạm thời. Bảng F2 lưu riêng cho từng xe.
+- Bộ thông số F2: lúc kiểm tra, Chrome ở `localhost:5173` chưa có bộ nào được lưu, nên giữ mặc định.
+
+### Còn lại của GĐ2
+- Lần đầu đổi sang sedan trong mỗi phiên còn khựng 0,1 đến 0,2 giây, chưa rõ nguyên nhân. SUV và các lần sau thì không.
+- Model sedan và SUV đơn giản hơn xe thể thao (6 đến 7 nghìn tam giác), nhìn gần sẽ thấy.
+- Tay cầm thật và rung tay cầm chưa thử. Tắt trợ lái drift thì xe rất dễ quay vòng.
+
+## Lịch sử: xe thể thao bản 2
+Sửa theo góp ý lái thử của người dùng: xe bám quá không drift được, va chạm không có phản ứng.
 
 ### Nguyên nhân đã đo
 - Bám quá: bánh sau chỉ dùng 41 đến 68% góc trượt đỉnh khi giữ hết lái ở 40 đến 130 km/h, nên đuôi không bao giờ mất bám. Phanh tay còn giữ 55% bám ngang và hồi lại tức thì.
@@ -45,25 +95,10 @@ Bản 2, sửa theo góp ý lái thử của người dùng: xe bám quá không
 
 Cùng một cua bán kính 25 m: vào 40 km/h bám đúng đường (lệch 0 m, lốp trượt 2,4 độ), 55 km/h hơi trượt (lệch 1,4 m, 12,6 độ), 80 km/h trượt ra ngoài 30 m.
 
-### Ba vòng quanh hồ trong Chrome, RTX 4050, 1080p
-| Tiêu chí | Kết quả |
-| --- | --- |
-| Thời gian vòng | 68,6 / 65,8 / 65,8 giây, nhanh nhất 136 km/h |
-| Không lọt map, không nảy, không kẹt | 0 lần rơi; lệch cao độ 1,2 cm; 0 khung hình rời đất; lệch tim đường 1,02 m |
-| FPS | Trung bình 107,9; 1% low 34,7; khung hình chậm nhất 48,6 ms |
-| Độ rung hình | 99% khung hình lệch dưới 0,86% so với vận tốc thật |
-| Draw call, tam giác | Tối đa 131 và 310 nghìn |
-| RAM tab sau từng vòng | 180, 148, 153 MB |
-| Lái phá 60 lượt khắp map | 0 lọt map, 0 lật, 1 lần kẹt phải bấm R |
-
-FPS lần này thấp hơn lần đo trước (140,8 và 69,1) do tình trạng máy lúc đo chứ không phải do mã mới: chạy xen kẽ trong cùng vài phút, bản cũ được 115 đến 116 FPS (1% low 37 đến 42), bản mới 108 đến 116 (38 đến 44). Mục tiêu 60 FPS trung bình vẫn đạt, nhưng có lúc khựng xuống khoảng 35 đến 45 FPS. Cần đo lại khi máy rảnh. Khói và vệt lốp không làm giảm FPS: hiện 127, ẩn 125.
-
-Chưa làm được: tắt trợ lái drift thì người lái tự động không giữ nổi drift (0/40), rất dễ quay vòng. Rung tay cầm và tay cầm thật chưa thử. Âm thanh tạm chưa có ai nghe kiểm tra.
-
 ### Mã nguồn xe
-- `src/vehicle/sportCar.ts`: toàn bộ thông số. Bảng F2 sửa trực tiếp, bấm "Lưu" thì nhớ trong localStorage; bấm "Chép" rồi dán vào file để giữ vĩnh viễn.
+- `src/vehicle/sportCar.ts`, `sedan.ts`, `suv.ts`: toàn bộ thông số từng xe, kiểu dữ liệu ở `carSpec.ts`. Bảng F2 sửa trực tiếp, bấm "Lưu" thì nhớ trong localStorage; bấm "Chép" rồi dán vào file để giữ vĩnh viễn.
 - `vehicle.ts`: Rapier chỉ dò tia bánh xe và tính giảm xóc (đã đặt ma sát của nó bằng 0); lực lốp tự tính theo từng bánh, đường cong bám ở `tires.ts`. Cú va được ghi vào `events`, `view/effects.ts`, `view/carAudio.ts`, `view/driveCamera.ts` đọc để làm hiệu ứng.
-- `src/world/colliders.ts` và `tools/map/colliders.py`: mặt đường, vỉa hè, cầu lấy từ mesh GLB; nhà là 9.549 khối lồi; tường vô hình quanh hồ, sông, ao và mép map. Chỉ giữ các ô trong 120 đến 180 m, dựng dần 40 khối mỗi bước.
+- `src/world/colliders.ts` và `tools/map/colliders.py`: mặt đường, vỉa hè, cầu lấy từ mesh GLB; nhà là 9.549 khối lồi; tường vô hình quanh hồ, sông, ao và mép map. Nạp ô trong 150 m, bỏ ô ngoài 200 m, dựng dần từng ít một mỗi bước.
 - `autopilot.ts`: tự lái theo `race_loop.json`, dùng lại cho AI ở GĐ3.
 - `scripts/build-car.mjs`: dựng mô hình xe từ bản gốc CC BY 4.0, gỡ logo.
 
