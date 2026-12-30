@@ -20,7 +20,7 @@ export interface QualitySpec {
 
 export const QUALITIES: readonly QualitySpec[] = [
   { id: "low", name: "Thấp", about: "Cho máy yếu: hình nhẹ, bóng gần", lines: 810, shadowRange: 80, shadowSize: 1024, fullCars: 0, trees: 0.6, treeNear: 14, treeFar: 45, small: 35, mirror: 0, anisotropy: 4 },
-  { id: "medium", name: "Vừa", about: "Cân bằng, nên dùng", lines: 1200, shadowRange: 150, shadowSize: 2048, fullCars: 2, trees: 1, treeNear: 28, treeFar: 90, small: 70, mirror: 512, anisotropy: 8 },
+  { id: "medium", name: "Vừa", about: "Cân bằng, nên dùng", lines: 1200, shadowRange: 150, shadowSize: 2048, fullCars: 2, trees: 1, treeNear: 26, treeFar: 80, small: 70, mirror: 512, anisotropy: 8 },
   { id: "high", name: "Cao", about: "Đẹp nhất, cần card rời khỏe", lines: 2160, shadowRange: 220, shadowSize: 3072, fullCars: 5, trees: 1, treeNear: 45, treeFar: 150, small: 120, mirror: 1024, anisotropy: 16 },
 ];
 

@@ -35,6 +35,7 @@ import { createCenterlines } from "./world/centerlines";
 import { type ColliderFile, ColliderStreamer } from "./world/colliders";
 import { groundHeight, type Manifest, type RoadGraph, RoadIndex, toLatLon } from "./world/mapData";
 import { type DressFile, Dressing } from "./world/dress";
+import { Foliage, loadFoliageTextures } from "./world/foliage";
 import { createSurfaces, loadSurfaceTextures, setAnisotropy } from "./world/surfaces";
 import { KTX2Loader } from "three/examples/jsm/loaders/KTX2Loader.js";
 import { TileStreamer } from "./world/tileStreamer";
@@ -124,7 +125,7 @@ async function start(status: HTMLElement, help: HTMLElement, loading: HTMLElemen
   const gpu = readGpu(renderer.getContext());
   let loaded = 0;
   /** Đếm từng phần đã tải xong để thanh tải nhích lên. */
-  const part = <T>(job: Promise<T>): Promise<T> => job.then((result) => { loading.querySelector("progress")!.value = ++loaded / 16; return result; });
+  const part = <T>(job: Promise<T>): Promise<T> => job.then((result) => { loading.querySelector("progress")!.value = ++loaded / 17; return result; });
   const say = (text: string) => { loading.querySelector("span")!.textContent = text; };
 
   const sky = createSky(await part(new THREE.TextureLoader().loadAsync(`${import.meta.env.BASE_URL}look/sky.webp`))), daylight = bakeEnvironment(renderer, sky, false), shine = bakeEnvironment(renderer, sky, true);
@@ -132,8 +133,8 @@ async function start(status: HTMLElement, help: HTMLElement, loading: HTMLElemen
   const loadView = (model: CarModel, spec = model.spec) => CarView.load(`${import.meta.env.BASE_URL}cars/${model.file}`, ktx, spec, shine);
   let model = CARS[0]!;
   say("Đang tải bản đồ và ba xe");
-  const [manifest, graph, loop, solids, water, dress, textures, garage] = await Promise.all([
-    part(getJson<Manifest>("manifest.json")), part(getJson<RoadGraph>("roads.json")), part(getJson<RaceLoop>("race_loop.json")), part(getJson<ColliderFile>("colliders.json")), part(getJson<[number, number][][]>("water.json")), part(getJson<DressFile>("dress.json")), part(loadSurfaceTextures(ktx, import.meta.env.BASE_URL)),
+  const [manifest, graph, loop, solids, water, dress, textures, plants, garage] = await Promise.all([
+    part(getJson<Manifest>("manifest.json")), part(getJson<RoadGraph>("roads.json")), part(getJson<RaceLoop>("race_loop.json")), part(getJson<ColliderFile>("colliders.json")), part(getJson<[number, number][][]>("water.json")), part(getJson<DressFile>("dress.json")), part(loadSurfaceTextures(ktx, import.meta.env.BASE_URL)), part(loadFoliageTextures(ktx, import.meta.env.BASE_URL)),
     Promise.all(CARS.map(async (car) => [car.id, await part(loadView(car))] as const)), part(RAPIER.init()),
     // Biển trên cổng xuất phát vẽ bằng canvas nên phải có phông trước.
     part(document.fonts.load(`700 40px ${UI_FONT}`, "XUẤT PHÁT")),
@@ -152,7 +153,8 @@ async function start(status: HTMLElement, help: HTMLElement, loading: HTMLElemen
   ktx.dispose(); // chỉ tắt các luồng giải mã
   const tiles = new TileStreamer(manifest, BASE, createSurfaces(textures, 8)), dressing = new Dressing(dress, textures, manifest.waterLevel, manifest.tileSize);
   const centerlines = createCenterlines(graph);
-  scene.add(tiles.group, dressing.group, centerlines);
+  const foliage = new Foliage(dress, plants, manifest, renderer);
+  scene.add(tiles.group, dressing.group, foliage.group, centerlines);
   for (const each of views3d.values()) scene.add(each.root, each.shadow);
   const track = new Track(loop, graph), props = createRaceProps(track), barriers = new BarrierColliders(world, track);
   const ghosts = new Map(CARS.map(({ id, spec: base }) => [id, views3d.get(id)!.createGhost(base)]));
@@ -169,6 +171,7 @@ async function start(status: HTMLElement, help: HTMLElement, loading: HTMLElemen
   // Vẽ thử cả ba xe, bóng mờ và rào chắn một lần để biên dịch và tải ảnh lên GPU ngay từ đầu. Để tới lúc bấm V mới làm thì hình đứng gần 1 giây.
   camera.position.set(12, 6, 12); camera.lookAt(0, 0, 0);
   for (const each of views3d.values()) each.visible = true;
+  const warm = tiles.warmUp(); scene.add(warm);
   await renderer.compileAsync(scene, camera);
   renderer.render(scene, camera);
   part(Promise.resolve());
@@ -312,7 +315,7 @@ async function start(status: HTMLElement, help: HTMLElement, loading: HTMLElemen
     if (quality === settings.quality) return;
     quality = settings.quality;
     const look = qualitySpec(settings.quality);
-    sun.apply(look); setAnisotropy(textures, look.anisotropy); for (const fleet of fleets.values()) fleet.full = look.fullCars;
+    sun.apply(look); foliage.apply(look); setAnisotropy(textures, look.anisotropy); for (const fleet of fleets.values()) fleet.full = look.fullCars;
     resize();
   };
   const menu = new Menu(document.body, {
@@ -409,7 +412,7 @@ async function start(status: HTMLElement, help: HTMLElement, loading: HTMLElemen
   const rehearse = () => {
     if (rehearsal === "chờ") { rehearsal = "đang chạy"; say("Đang khởi động máy"); mode = "race"; startRace(); race!.takeOver(); return; }
     if (race && race.clock < REHEARSAL) return;
-    rehearsal = "xong"; log = []; hits = 0; falls = 0; enterMenu(); begin();
+    rehearsal = "xong"; foliage.warming = false; warm.removeFromParent(); log = []; hits = 0; falls = 0; enterMenu(); begin();
   };
   hud.visible = true; corner2d.hidden = false; raceHud.rehearse(); // nằm sau màn hình tải, xem vòng lặp vẽ
 
@@ -559,6 +562,7 @@ async function start(status: HTMLElement, help: HTMLElement, loading: HTMLElemen
     if (race) frames.time("view", () => { for (const [id, fleet] of fleets) fleet.update(rivals.filter((rival) => rival.id === id), camera); });
     sinceStream += dt; sinceHud += dt; hudFrames += 1;
     if (sinceStream > 0.1) { sinceStream = 0; frames.time("stream", stream); }
+    frames.time("effects", () => foliage.update(moving, camera));
     hazeAt(fog, camera.position.y);
     frames.time("render", () => renderer.render(scene, planHalf ? plan : camera));
     smoke.frames += 1;

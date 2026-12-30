@@ -23,6 +23,14 @@ export class TileStreamer {
 
   constructor(private readonly manifest: Manifest, private readonly base: string, private readonly materials: Record<SurfaceName, THREE.Material>) {}
 
+  /** Một tam giác suy biến cho mỗi vật liệu, để shader dịch xong trong lúc tải. Thiếu bước này, ô đầu tiên có cầu làm khựng 0,2 giây giữa cuộc đua. */
+  warmUp(): THREE.Object3D {
+    const geometry = new THREE.BufferGeometry(), rig = new THREE.Group();
+    for (const [name, size] of [["position", 3], ["normal", 3], ["color", 4]] as const) geometry.setAttribute(name, new THREE.BufferAttribute(new Float32Array(3 * size), size));
+    for (const material of Object.values(this.materials)) { const mesh = new THREE.Mesh(geometry, material); mesh.frustumCulled = false; mesh.receiveShadow = true; rig.add(mesh); }
+    return rig;
+  }
+
   /** Công trình chính luôn hiện, dù ở xa. */
   async loadLandmarks(): Promise<void> {
     this.group.add(await this.fetch("landmarks.glb"));

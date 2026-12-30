@@ -63,6 +63,22 @@ Tuyến 1731 m, OSM vẽ sẵn mép đường gần như toàn bộ. 85 m có í
 - **Cầu Thê Húc:** không tìm được bề rộng; dùng 3 m. Độ vồng 0,9 m cũng là ước lượng.
 - **Nhà hát Lớn:** đa số báo ghi 34 m, một báo ghi 24 m; dùng 34 m. Dáng mái là khối tạm.
 
+## Cây, đèn, ghế, bồn hoa (GĐ4)
+Chỉ lấy vị trí thật khi OSM có; phần còn lại do `tools/map/dress.py` rải theo quy tắc, không phải khảo sát.
+
+| Vật | Vị trí từ OSM | Rải theo quy tắc | Quy tắc |
+| --- | --- | --- | --- |
+| Cây | 801 (788 cây lẻ, 13 cây trong hàng cây) | 3.684 | Dọc phố mỗi loại phố một nhịp, cách bó vỉa 1 m, tránh giao lộ 14 m (3.386); trong vườn hoa cách nhau 7,5 m (291); 7 cây nghiêng ra mặt hồ |
+| Cột đèn | 0 | 636 | Dọc phố chính cứ 30 m một cột; đèn cổ quanh hồ |
+| Ghế đá | 11 | 61 | Quanh hồ, nhìn ra mặt nước |
+| Bồn hoa | 12 | 233 | Trong vườn hoa và dải phân cách có cỏ |
+
+- OSM không ghi loài và chiều cao cho hầu hết cây: loài chỉ là ba dáng chung (tán rộng, tán dẹt kiểu phượng, tán bầu của cây phố), chiều cao 8,5 đến 15,5 m là ước lượng.
+- 43 cây OSM bị bỏ vì tính ra nằm giữa lòng đường, sát tường hoặc trùng cây khác. Cây OSM nào chạm mép đường đua thì dịch ra tối đa 1,8 m để không cản xe.
+- Không đặt cây trong tầm nhìn 45 m phía trước xe trên đường đua, nên vài đoạn cua thưa cây hơn ngoài đời.
+- Chỉ cây cao từ 10,5 m và cột đèn đường có va chạm. Cây nhỏ hơn, ghế đá, bồn hoa thì xe đi xuyên qua.
+- Nắp cống, hố thu nước, vết vá, vết dầu, vệt lốp trên mặt đường là rải ngẫu nhiên theo làn.
+
 ## Độ chính xác của chính OSM
 So 41 nhà lớn với footprint Microsoft vẽ từ ảnh vệ tinh: lệch trung vị 2,6 m; nhìn chung OSM nằm lệch khoảng 0,9 m về phía tây và 0,9 m về phía nam so với Microsoft. Đây là sai khác giữa hai nguồn, không biết nguồn nào đúng hơn. Các sai số trong báo cáo GĐ1 là so với OSM, chưa phải so với đo đạc thực địa.
 

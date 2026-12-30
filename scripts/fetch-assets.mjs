@@ -7,7 +7,7 @@ export const RAW = "data/raw/gd4";
 const HEADERS = { "User-Agent": "asset-fetch/1.0" };
 const HDRI = "kloofendal_48d_partly_cloudy_puresky";
 /** Tên ở Poly Haven và độ phân giải tải về. */
-export const TEXTURES = { asphalt_04: "2k", aerial_asphalt_01: "2k", granite_tile_04: "1k", leafy_grass: "1k" };
+export const TEXTURES = { asphalt_04: "2k", aerial_asphalt_01: "2k", granite_tile_04: "1k", leafy_grass: "1k", japanese_camphor_bark: "1k" };
 const MODELS = ["jacaranda_tree", "island_tree_02"];
 
 const files = async (id) => (await fetch(`https://api.polyhaven.com/files/${id}`, { headers: HEADERS })).json();

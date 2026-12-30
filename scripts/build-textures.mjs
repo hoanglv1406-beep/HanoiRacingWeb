@@ -5,8 +5,8 @@ import { readFileSync, statSync, writeFileSync } from "node:fs";
 import { encodeToKTX2 } from "ktx2-encoder";
 
 const IN = "data/build/look", OUT = "public/look";
-/** Ảnh màu nén ETC1S cho nhẹ, pháp tuyến cần UASTC để không vỡ khối. `alphaCut`: ảnh lá, giữ nguyên độ phủ khi thu nhỏ. */
-const JOBS = { asphalt_c: "color", asphalt_n: "data", paving_c: "color", paving_n: "data", grass_c: "color", grass_n: "data", macro: "data", decal_c: "color", decal_n: "data" };
+/** Ảnh màu nén ETC1S cho nhẹ, pháp tuyến cần UASTC để không vỡ khối; "sharp" là ảnh màu mà cũng cần UASTC. */
+const JOBS = { asphalt_c: "color", asphalt_n: "data", paving_c: "color", paving_n: "data", grass_c: "color", grass_n: "data", macro: "data", decal_c: "color", decal_n: "data", leaf_c: "sharp", bark_c: "color", bark_n: "data", small_c: "color" };
 const only = process.argv[2]?.split(",");
 // Giải mã PNG bằng Pillow trong .venv để khỏi thêm thư viện ảnh cho Node.
 const pixels = (file) => {
@@ -15,10 +15,10 @@ const pixels = (file) => {
 };
 for (const [name, kind] of Object.entries(JOBS)) {
   if (only && !only.includes(name)) continue;
-  const begin = Date.now(), color = kind === "color";
+  const begin = Date.now(), color = kind !== "data", small = kind === "color";
   const bytes = await encodeToKTX2(new Uint8Array(readFileSync(`${IN}/${name}.png`)), {
-    isUASTC: !color, generateMipmap: true, isPerceptual: color, isSetKTX2SRGBTransferFunc: color, needSupercompression: !color,
-    ...(color ? { qualityLevel: 200, compressionLevel: 2 } : { uastcLDRQualityLevel: 0 }),
+    isUASTC: !small, generateMipmap: true, isPerceptual: color, isSetKTX2SRGBTransferFunc: color, needSupercompression: !small,
+    ...(small ? { qualityLevel: 200, compressionLevel: 2 } : { uastcLDRQualityLevel: 0 }),
     imageDecoder: async () => pixels(`${IN}/${name}.png`),
   });
   writeFileSync(`${OUT}/${name}.ktx2`, bytes);
