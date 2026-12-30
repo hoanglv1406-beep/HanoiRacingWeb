@@ -27,13 +27,14 @@ FPS khi 6 xe thể thao bám sát, 1920x1080, RTX 4050, mỗi lượt 13 giây (
 
 | Mức | FPS trung bình | 1% thấp từng lượt | Lượt vẽ | Tam giác | GPU mỗi khung |
 | --- | --- | --- | --- | --- | --- |
-| Thấp | 137 đến 144 | 52, 66, 120 | 230 | 0,79 triệu | chưa đo |
+| **Thấp, đã tắt Chrome** | 139 đến 144 | **138, 72, 102, 66, 90, 127** | 230 | 0,79 triệu | chưa đo |
 | **Vừa (mặc định), đã tắt Chrome** | 143 đến 144 | **92, 112, 115, 81, 104, 106** | 272 | 1,23 triệu | 2,7 ms |
 | Vừa, lúc Chrome đang mở | 126 đến 144 | 71, 39, 71, 67, 86, 55 | 272 | 1,23 triệu | 2,7 ms |
-| Cao | 121 đến 138 | 65, 64, 38 | 284 | 1,38 triệu | 4,0 ms |
+| **Cao, đã tắt Chrome** | 116 đến 144 | **72, 43, 30, 81, 116, 113, 134, 135, 134, 122, 125, 120** | 286 | 1,37 triệu | 4,0 ms |
 
 - **Mức Vừa đạt mốc 60 ở cả 6 lượt** khi đã tắt Chrome của người dùng: thấp nhất 81, trang trống 131. Khung chậm nhất trong 6 lượt là 14,3 ms.
-- Lúc Chrome đang mở thì 2 trên 6 lượt tụt dưới 60 (39 và 55); bản chưa có đồ họa đo xen kẽ cũng có lượt 48,6. Mức Thấp và Cao mới đo lúc Chrome đang mở, chưa đo lại.
+- Lúc Chrome đang mở thì 2 trên 6 lượt tụt dưới 60 (39 và 55); bản chưa có đồ họa đo xen kẽ cũng có lượt 48,6. Cùng lúc đó mức Thấp ra 52, 66, 120 và mức Cao 65, 64, 38.
+- **Đã tắt Chrome:** mức Thấp đạt 60 cả 6 lượt. Mức Cao đạt 10 trên 12 lượt; hai lượt hỏng (43 và 30) liền nhau trong một đợt mà trang trống cũng chỉ 66, chín lượt sau đó đều từ 81 trở lên. Chưa xác định được nguyên nhân của đợt đó.
 - Đo trong lúc chạy bài test thì CPU tải khoảng 59%, đó là gồm cả game và Chrome test, không phải do chương trình khác; lúc nghỉ máy tải 19%.
 - **Nguyên nhân khựng đã sửa:** biên dịch shader và chuẩn bị xe, cầu giữa cuộc đua (tới 250 ms); giờ làm hết trong lúc tải, có một cuộc đua thử chạy sau màn hình tải.
 - **Tải lần đầu:** 27,8 MB, trước là 12,2 MB. Thời gian tải trên máy này 18 đến 20 giây, trước là 12 giây.
