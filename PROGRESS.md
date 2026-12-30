@@ -2,7 +2,7 @@
 
 Cập nhật: 2026-12-30
 
-**Đang ở:** GĐ4 phần A xong trên nhánh `gd4-hinh-anh`, chưa gộp vào `main`, chờ người dùng duyệt.
+**Đang ở:** GĐ4 phần B trên nhánh `gd4b-nha`. Phần A đã duyệt và gộp vào `main` ngày 2026-12-30.
 
 | Giai đoạn | Trạng thái |
 | --- | --- |
@@ -11,8 +11,9 @@ Cập nhật: 2026-12-30
 | GĐ2 Xe | Xong cả 3 xe, tag `gd2-done` |
 | GĐ3 phần A: luật đua, tính giờ, menu | Xong |
 | GĐ3 phần B: đua với AI | Xong, tag `gd3-done`, đã duyệt 2026-12-30 |
-| GĐ4 phần A: ánh sáng, mặt đường, cây, mặt hồ | Xong trên nhánh `gd4-hinh-anh`, chờ duyệt |
-| GĐ4 phần B: mặt tiền nhà, công trình, ban đêm, mưa | Chưa bắt đầu |
+| GĐ4 phần A: ánh sáng, mặt đường, cây, mặt hồ | Xong, đã duyệt 2026-12-30, đã gộp vào `main` |
+| GĐ4 phần B: sửa cây và nắng, mặt tiền nhà, công trình riêng, nút đo | Đang làm trên `gd4b-nha` |
+| GĐ4 phần C: hoàng hôn, đêm, mưa | Chưa bắt đầu |
 | GĐ5, GĐ6 | Chưa bắt đầu |
 
 ## Máy
@@ -21,6 +22,14 @@ Cập nhật: 2026-12-30
 - Thư viện bản đồ Python (pyproj, shapely, rasterio, scipy, overturemaps...) đều có bản cài sẵn cho Python 3.14; đã cài vào `.venv`, danh sách ở `tools/map/requirements.txt`.
 
 - Chrome đã chạy mặc định trên RTX 4050 (người dùng đã đổi trong Windows Settings).
+
+## GĐ4 phần B: nhật ký từng mục
+Đo nhanh bằng `node scripts/nhanh.mjs`: 6 xe thể thao, 20 giây, mức Vừa, 1080p.
+
+| Mục | FPS | 1% thấp | Lượt vẽ | Tam giác |
+| --- | --- | --- | --- | --- |
+| Trước khi sửa | 142,9 | 80,6 | 261 | 1,24 triệu |
+| 1. Cây, nắng, cỏ, đảo Tháp Rùa | 143,9 | 135,6 | 242 | 1,14 triệu |
 
 ## Kết quả GĐ4 phần A: ánh sáng, mặt đường, cây, mặt hồ
 FPS khi 6 xe thể thao bám sát, 1920x1080, RTX 4050, mỗi lượt 13 giây (`scripts/fps-race.mjs`):

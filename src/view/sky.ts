@@ -5,9 +5,9 @@ import type { QualitySpec } from "./quality";
 /** Hướng tới mặt trời: đầu giờ chiều, tây nam, cao 48 độ, trùng mặt trời trong ảnh trời (tools/look/sky.py). */
 export const SUN = new THREE.Vector3(-0.55, 0.789, 0.45).normalize();
 /** Màu chân trời trên màn hình. Sương trộn vào đúng màu này nên nhà ở xa tan dần vào trời, không lộ mép map. */
-export const HAZE = new THREE.Color("#d3dbde");
-/** Sương: ở 100 m mờ 6%, 300 m 28%, 700 m 70%. */
-const HAZE_DENSITY = 1 / 720;
+export const HAZE = new THREE.Color("#d2dce2");
+/** Sương: ở 100 m mờ 3%, 300 m 15%, 700 m 43%. */
+const HAZE_DENSITY = 1 / 1050;
 
 // Sương của three.js mờ theo bình phương khoảng cách: gần quá trong, xa quá đục. Trưa mù thì đều hơn.
 THREE.ShaderChunk.fog_fragment = THREE.ShaderChunk.fog_fragment.replace("exp( - fogDensity * fogDensity * vFogDepth * vFogDepth )", "exp( - pow( fogDensity * vFogDepth, 1.45 ) )");
@@ -15,7 +15,7 @@ THREE.ShaderChunk.fog_fragment = THREE.ShaderChunk.fog_fragment.replace("exp( - 
 /** Tone mapping AgX giữ màu nắng gắt không cháy, nhưng nhạt; thêm chút tương phản và độ đậm như kiểu "punchy" của chính AgX. */
 THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars_fragment.replace(/vec3 CustomToneMapping\( vec3 color \) \{ return color; \}/, `
   vec3 CustomToneMapping( vec3 color ) {
-    vec3 shown = pow( AgXToneMapping( color ), vec3( 1.22 ) );
+    vec3 shown = pow( AgXToneMapping( color ), vec3( 1.34 ) );
     return clamp( mix( vec3( dot( shown, vec3( 0.2126, 0.7152, 0.0722 ) ) ), shown, 1.16 ), 0.0, 1.0 );
   }`);
 
@@ -65,7 +65,7 @@ export function bakeEnvironment(renderer: THREE.WebGLRenderer, sky: ReturnType<t
     const height = 5 + (i * 7) % 6, lit = i % 2 ? 1.15 : 0.45;
     add(new THREE.BoxGeometry(5, height, 5), new THREE.Color(["#a89a80", "#8b7f6c", "#b5ab98", "#7d827f"][i % 4]!).multiplyScalar(lit)).position.set(i % 2 ? 24 : -24, height / 2 - 2, (i - 6.5) * 5.5);
   }
-  sky.material.uniforms.baking!.value = street ? 1 : 1.6;
+  sky.material.uniforms.baking!.value = street ? 1 : 1.35;
   const generator = new THREE.PMREMGenerator(renderer), { texture } = generator.fromScene(scene, 0, 0.1, 100);
   generator.dispose(); sky.material.uniforms.baking!.value = 0;
   for (const { geometry, material } of parts) { geometry.dispose(); (material as THREE.Material).dispose(); }
@@ -80,7 +80,7 @@ export class Sun extends SunLight {
   private readonly proxy = new THREE.PerspectiveCamera(80, 16 / 9, 0.3, 4000);
 
   constructor() {
-    super("#ffeccd", 5.6);
+    super("#ffe3b8", 7.6);
     this.position.copy(SUN).multiplyScalar(100); this.castShadow = true;
     const { shadow, proxy } = this;
     shadow.bias = -0.00025; shadow.normalBias = 0.05; shadow.radius = 1.6; shadow.camera.near = 0.5;

@@ -39,9 +39,9 @@ want = (np.arctan2(SUN[1], SUN[0]) / (2 * np.pi) + 0.5) * width
 sky = np.roll(sky, int(round(want - x)), axis=1)
 print(f"mặt trời cao {90 - (y + 0.5) / height * 90:.1f} độ")
 grey = sky @ np.array([0.2126, 0.7152, 0.0722], np.float32)
-sky = grey[..., None] + (sky - grey[..., None]) * 0.8  # trời Hà Nội không xanh gắt
+sky = grey[..., None] + (sky - grey[..., None]) * 0.95  # trời Hà Nội không xanh gắt
 elevation = (1 - (np.arange(height) + 0.5) / height)[:, None, None] * 90
-haze = 0.12 + 0.55 * np.exp(-elevation / 13)
+haze = 0.03 + 0.55 * np.exp(-elevation / 9)
 sky = 1.7 * sky * (1 - haze) + np.array([1.16, 1.24, 1.30], np.float32) * haze
 code = np.sqrt(np.clip(sky / 4, 0, 1)) * 255 + np.random.default_rng(1).uniform(-0.5, 0.5, sky.shape)
 Image.fromarray(np.clip(code + 0.5, 0, 255).astype(np.uint8)).save(OUT, quality=88, method=6)

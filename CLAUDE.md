@@ -39,7 +39,7 @@ Chỉ Claude Code làm. Kế hoạch ở `PLAN.md`, trạng thái ở `PROGRESS.
 - `node scripts/build-car.mjs`, `node scripts/build-pack-cars.mjs`: dựng lại mô hình xe thể thao; sedan và SUV.
 - `node scripts/goc-chup.mjs <tên lượt> [low|medium|high] [góc]` (40 giây): chụp 8 góc cố định của GĐ4 vào `artifacts/gd4/<tên lượt>/`, in lượt vẽ và tam giác. Gọi đích danh `can` để chụp 4 góc cận bờ hồ, vỉa hè.
 - `node scripts/fps-race.mjs [số lượt] [low|medium|high]`: FPS và 1% thấp khi 6 xe thể thao bám sát, kèm trang trống để biết máy có đang nhiễu. `node scripts/gpu-cost.mjs [mức]`: mỗi thành phần tốn bao nhiêu ms GPU. Không chạy cùng việc khác.
-- Dựng lại ảnh chất liệu (chỉ khi sửa hình): `node scripts/fetch-assets.mjs`, `node scripts/build-leaves.mjs`, các file `tools/look/*.py` bằng `.venv` (`sky.py`, `surfaces.py`, rồi `plants.py`), cuối cùng `node scripts/build-textures.mjs [tên]`. Vị trí cây, đèn, ghế, bó vỉa: `tools/map/dress.py` (1 phút, đã nằm trong `npm run map`).
+- Dựng lại ảnh chất liệu (chỉ khi sửa hình): `node scripts/fetch-assets.mjs`, các file `tools/look/*.py` bằng `.venv` (`sky.py`, `surfaces.py`, `leaves.py`, rồi `plants.py`), cuối cùng `node scripts/build-textures.mjs [tên]`. Vị trí cây, đèn, ghế, bó vỉa: `tools/map/dress.py` (1 phút, đã nằm trong `npm run map`).
 - `/?hinh=low|medium|high` ép mức đồ họa mà không đổi cài đặt đã lưu.
 - `npm run smoke -- chrome nvidia`: mở cửa sổ test, in tên GPU, FPS, lỗi console, chụp ảnh vào `artifacts/`, rồi tự tắt. Bỏ `nvidia` để kiểm tra GPU mặc định của trình duyệt. Thay `chrome` bằng `edge` để thử Edge.
 - Số đo FPS chỉ có giá trị khi kết quả ghi `"vendor": "nvidia"`.

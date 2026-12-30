@@ -25,6 +25,7 @@ from terrain import Terrain
 
 STEP = 12.5  # lưới chia nhỏ mặt đất để bám cao độ; 250 / 12,5 = 20 nên trùng mép ô
 KERB = 0.15
+ISLAND_SLOPE = 4.5  # gò Tháp Rùa thoải dần từ mép nước vào tới chừng này mét
 LIFT = 0.02  # vạch sơn nổi trên mặt đường
 STOREY = 3.4
 SIDEWALK = {"primary": 3.5, "secondary": 3.5, "tertiary": 3.0, "residential": 2.0, "living_street": 1.5}
@@ -45,6 +46,11 @@ def polygons_only(geometry):
 
 
 # ---------------------------------------------------------------- lớp mặt đất 2D
+
+def turtle_island(lake):
+    """Đảo Tháp Rùa: lỗ của mặt hồ chứa chân tháp."""
+    return next(Polygon(r) for p in shapely.get_parts(lake) if p.geom_type == "Polygon" for r in p.interiors if Polygon(r).contains(Point(-21.2, -103.2)))
+
 
 def surface_layers(osm, network, buildings, lake, river, area):
     ways = osm.ways.values()
@@ -73,6 +79,8 @@ def surface_layers(osm, network, buildings, lake, river, area):
     for tags, members in osm.relations.values():
         if tags.get("type") == "multipolygon" and (tags.get("landuse") in ("grass", "forest") or tags.get("natural") in ("wood", "grassland")):
             grass = grass.union(osm.multipolygon(members))
+    island = turtle_island(lake)
+    grass, side, path = grass.union(island), side.difference(island), path.difference(island)
     layers = [(ROAD, road), (RAMP, network.ramp), (WATER, water), (SIDE, side), (PATH, path), (GRASS, grass)]
     return [(k, polygons_only(shapely.simplify(g.intersection(area), 0.03))) for k, g in layers]
 
@@ -117,6 +125,7 @@ class Tiles:
 
 def ground_surface(tiles, layers, area, network, height):
     lines = [g.boundary for _, g in layers] + [area.boundary]
+    lines += [height.island.buffer(-d, quad_segs=3).boundary for d in (0.8, 1.8, 3.0, ISLAND_SLOPE)]  # đỉnh cho sườn gò
     faces = partition(lines, area.bounds)
     points = shapely.get_coordinates(shapely.point_on_surface(faces))
     inside = shapely.contains_xy(area, points)
@@ -139,6 +148,11 @@ def ground_surface(tiles, layers, area, network, height):
             base = np.where(shapely.contains_xy(height.river_zone, flat), height.river_level, height.water_level)
         elif k != ROAD:
             base = base + KERB
+            near = shapely.dwithin(height.island, shapely.points(flat), 0.02)
+            if near.any():
+                t = np.clip(shapely.distance(height.island.boundary, shapely.points(flat[near])) / ISLAND_SLOPE, 0, 1)
+                low = height.water_level + 0.12
+                base[near] = low + (base[near] - low) * (0.35 * t + 0.65 * t * t * (3 - 2 * t))
         return base.reshape(xy.shape[:-1])
 
     z = np.zeros(tri.shape[:2])
@@ -428,7 +442,8 @@ def write_geojson(name, features):
 
 
 class Height:
-    def __init__(self, terrain: Terrain, river):
+    def __init__(self, terrain: Terrain, river, island):
+        self.island = shapely.simplify(island, 0.03)
         self.terrain = terrain.height
         self.water_level = round(terrain.water_level * 1024) / 1024
         self.river_zone = river.buffer(1)
@@ -460,7 +475,7 @@ def main() -> None:
     footprints = unary_union([p.buffer(0) for _, p, _, _ in buildings] + [osm.polygon(osm.ways[i]) for i in (37933050, 1582903212)])
     log(f"đọc xong: {len(osm.ways)} way, {len(buildings)} nhà")
     terrain = Terrain(lake, river, footprints)
-    height = Height(terrain, river)
+    height = Height(terrain, river, turtle_island(lake))
     network = roadnet.build(osm, footprints)
     log(f"mạng đường: {len(network.roads)} đoạn, mặt đường {network.surface.area:.0f} m2")
 

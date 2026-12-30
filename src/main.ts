@@ -108,8 +108,8 @@ const PARKED: Readonly<Controls> = { throttle: 0, brake: 0, steer: 0, handbrake:
 const SHOW_SPIN = 0.3;
 /** Cuộc đua chạy thử lúc tải: số giây trên đồng hồ đua, và số bước vật lý mỗi khung hình. */
 const REHEARSAL = 2.5, REHEARSAL_SPEED = 8;
-/** Độ phơi sáng của cả cảnh. */
-const EXPOSURE = 0.92;
+/** Độ phơi sáng của cả cảnh, và độ mạnh của ánh trời tán xạ: thấp thì bóng râm sẫm, nắng nổi rõ. */
+const EXPOSURE = 0.90, SKYLIGHT = 0.88;
 const BASE = `${import.meta.env.BASE_URL}map/`;
 
 async function getJson<T>(name: string): Promise<T> {
@@ -148,7 +148,7 @@ async function start(status: HTMLElement, help: HTMLElement, loading: HTMLElemen
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color("#9aa3a4"); // chỉ lộ ra ở chế độ nhìn thẳng xuống
-  const fog = scene.fog = createFog(); scene.environment = daylight;
+  const fog = scene.fog = createFog(); scene.environment = daylight; scene.environmentIntensity = SKYLIGHT;
   const sun = new Sun();
   scene.add(sun, sky);
 
@@ -156,7 +156,7 @@ async function start(status: HTMLElement, help: HTMLElement, loading: HTMLElemen
   const lake = new Lake(manifest.waterLevel, water, sky.material.uniforms.map!.value as THREE.Texture, fog); sky.layers.enable(MIRRORED); sun.layers.enable(MIRRORED);
   const tiles = new TileStreamer(manifest, BASE, createSurfaces(textures, 8, lake.material)), dressing = new Dressing(dress, textures, manifest.waterLevel, manifest.tileSize);
   const centerlines = createCenterlines(graph);
-  const foliage = new Foliage(dress, plants, manifest, renderer);
+  const foliage = new Foliage(dress, plants, manifest, renderer, textures.macro);
   scene.add(tiles.group, dressing.group, foliage.group, centerlines);
   for (const each of views3d.values()) scene.add(each.root, each.shadow);
   const track = new Track(loop, graph), props = createRaceProps(track), barriers = new BarrierColliders(world, track);

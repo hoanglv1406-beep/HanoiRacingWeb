@@ -11,7 +11,7 @@ from collections import Counter, defaultdict
 import numpy as np
 import shapely
 import shapely.ops
-from shapely import LineString, Point, STRtree, unary_union
+from shapely import LineString, Point, Polygon, STRtree, unary_union
 
 from colliders import load as load_layer
 from common import PUBLIC, ROOT, TILE, load_osm, region
@@ -23,6 +23,8 @@ KERB_POINT = 5.0  # đỉnh bó vỉa cách nhau tối đa
 STREET_TREES = {"primary": 9.0, "secondary": 9.0, "tertiary": 9.5, "residential": 13.0}
 BIG = 10.5  # cây cao từ chừng này (m) mới tính là thân lớn, có va chạm
 RACE_GAP = 1.8  # thân cây cách mép đường đua: xe AI lùi ra khỏi rào không vướng đuôi
+# Cây thấp trên đảo Tháp Rùa: [lệch đông, lệch bắc, cao, loại], mét, so với tâm tháp.
+ISLAND_TREES = [(-6.4, 4.6, 2.6, 2), (-7.6, -1.5, 1.7, 0), (5.6, 6.8, 3.1, 0), (7.2, -3.8, 1.9, 2), (-3.2, -8.0, 1.5, 2), (2.4, 9.2, 2.2, 1), (-5.2, 8.4, 1.6, 0)]
 LAMP_EVERY, LAKE_LAMP_EVERY, BENCH_EVERY = 30.0, 26.0, 24.0
 CELLS = {"manhole": 0, "drain": 1, "patch": (2, 3), "oil": (4, 5), "crack": 6, "web": 7, "skid": 8, "track": 9, "dirt": 10}
 
@@ -209,8 +211,9 @@ def main():
     raised, surface = Ground("sidewalk", "ground"), Ground("road")
     tiles = defaultdict(lambda: defaultdict(list))
 
+    island = next(Polygon(r) for r in lake.interiors if Polygon(r).contains(Point(-21.2, -103.2)))  # đảo Tháp Rùa
     kerb = kerbs(road, raised, surface, tiles, "kerbs")
-    bank = kerbs(lake, raised, None, tiles, "banks", keep=lambda mid: shapely.distance(marks, shapely.points(mid)) > 1)
+    bank = kerbs(lake, raised, None, tiles, "banks", keep=lambda mid: (shapely.distance(marks, shapely.points(mid)) > 1) & ~shapely.dwithin(island, shapely.points(mid), 1))
     print(f"bó vỉa {kerb / 1000:.1f} km, kè hồ {bank:.0f} m")
 
     osm = load_osm()
@@ -221,7 +224,7 @@ def main():
 
     # ---- cây: [x, z, y, cao, hướng, nghiêng, loại], đơn vị cm và độ
     plan = Planter(raised, drive, solid, Region(water), Region(sights), race)
-    shore, green = lake.boundary, layer["grass"]
+    shore, green = lake.boundary, layer["grass"].difference(island.buffer(0.1))
     trees, count = [], Counter()
 
     def tree(x, y, source, gap, height=None, lean=0.0, heading=None, **limits):
@@ -291,6 +294,10 @@ def main():
             tree(x, y, "trong vườn hoa", 9.5, road=2.5, wall=2.5)
     print("cây", dict(count), "bỏ", dict(plan.why))
 
+    # Đảo Tháp Rùa: vài cây thấp và bụi quanh chân tháp, vị trí ước theo ảnh chụp, không phải khảo sát.
+    count["đảo Tháp Rùa"] = len(ISLAND_TREES)
+    small = [(-21.2 + dx, -103.2 + dy, float(raised.at([(-21.2 + dx, -103.2 + dy)])[0]), tall, 40.0 * k, 0.0, kind) for k, (dx, dy, tall, kind) in enumerate(ISLAND_TREES)]
+
     # ---- cột đèn: [x, z, y, hướng, loại]; ghế: [x, z, y, hướng]
     lamps, benches = [], []
     for e in graph["edges"]:
@@ -355,7 +362,7 @@ def main():
                 flowers.append((x, y, z, RNG.uniform(0.75, 1.2), k % 4))
     print(f"bồn hoa {len(beds)} (OSM {real}), khóm hoa {len(flowers)}")
 
-    for x, y, z, height, heading, lean, kind in trees:
+    for x, y, z, height, heading, lean, kind in trees + small:
         tiles[tile_key(x, y)]["trees"].append([*cm((x, z, -y, height)), round(float(heading)) % 360, round(float(lean)), kind])
     for x, y, z, heading, kind in lamps:
         tiles[tile_key(x, y)]["lamps"].append([*cm((x, z, -y)), round(float(heading)) % 360, kind])
@@ -366,7 +373,7 @@ def main():
     # Bản đồ cỏ: 1 điểm ảnh một mét vuông, để game tự rải khóm cỏ quanh xe.
     from PIL import Image
     x0, y0, x1, y1 = [int(v) for v in (*np.floor(region().bounds[:2]), *np.ceil(region().bounds[2:]))]
-    lawn = green.difference(unary_union([b.buffer(0.2) for b in beds])).difference(layer["path"]).buffer(-0.35); shapely.prepare(lawn)
+    lawn = green.union(island.buffer(-5)).difference(unary_union([b.buffer(0.2) for b in beds])).difference(layer["path"]).buffer(-0.35); shapely.prepare(lawn)
     gx, gy = np.meshgrid(np.arange(x0, x1) + 0.5, np.arange(y1, y0, -1) - 0.5)
     Image.fromarray((shapely.contains_xy(lawn, gx, gy) * 255).astype(np.uint8)).convert("1").save(ROOT / "public" / "look" / "lawn.png", optimize=True)
     path = PUBLIC / "dress.json"

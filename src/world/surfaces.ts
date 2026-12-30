@@ -44,6 +44,14 @@ const ASPHALT = `
   }
 `;
 
+/** Màu cỏ tại một điểm, dùng chung cho thảm và khóm cỏ: chỗ xanh non, chỗ hơi úa, đổi rất dần. */
+export const TURF = `
+  vec3 turfAt(vec2 at) {
+    float wide = textureLod(tMacro, mat2(0.7986, -0.6018, 0.6018, 0.7986) * at / 61.0, 2.0).g, near = textureLod(tMacro, at / 23.0, 2.0).g;
+    return mix(vec3(0.070, 0.112, 0.026), vec3(0.112, 0.138, 0.040), wide) * (0.88 + 0.24 * near);
+  }
+`;
+
 interface Recipe { uniforms: Record<string, THREE.Texture>; head: string; /** Sửa `diffuseColor`, đặt `bump` (pháp tuyến theo trục thế giới) và `rough`. */ body: string }
 
 const patch = (material: THREE.MeshStandardMaterial, name: string, macro: THREE.Texture, { uniforms, head, body }: Recipe): THREE.MeshStandardMaterial => {
@@ -96,14 +104,12 @@ export function createSurfaces(t: SurfaceTextures, anisotropy: number, water: TH
         vec2 at = vec2(abs(facing.x) > abs(facing.z) ? vPlace.z : vPlace.x, vPlace.y);
         diffuseColor.rgb *= stoneTone(at);
       }` }),
-    ground: patch(plain(), "đất", t.macro, { uniforms: { tGrass: t.grass_c, tGrassN: t.grass_n, ...asphalt }, head: `uniform sampler2D tGrass, tGrassN;${ASPHALT}`, body: `
+    ground: patch(plain(), "đất", t.macro, { uniforms: { tGrass: t.grass_c, tGrassN: t.grass_n, ...asphalt }, head: `uniform sampler2D tGrass, tGrassN;${ASPHALT}${TURF}`, body: `
       if (diffuseColor.g > diffuseColor.r) {
         vec2 at = vPlace.xz / 2.0, other = TURN * vPlace.xz / 2.6 + 0.2;
-        float pick = smoothstep(0.35, 0.65, texture2D(tMacro, vPlace.xz / 23.0).g), wide = texture2D(tMacro, TURN * vPlace.xz / 61.0).g;
+        float pick = smoothstep(0.35, 0.65, texture2D(tMacro, vPlace.xz / 23.0).g);
         vec3 blades = mix(texture2D(tGrass, at).rgb, texture2D(tGrass, other).rgb, pick);
-        // Chỗ xanh non, chỗ úa vàng, chỗ trơ đất.
-        vec3 turf = mix(vec3(0.085, 0.125, 0.035), vec3(0.15, 0.155, 0.055), wide);
-        diffuseColor.rgb = turf * blades / GREY * (0.8 + 0.4 * pick);
+        diffuseColor.rgb = turfAt(vPlace.xz) * mix(vec3(1.0), blades / GREY, 0.8);
         bump = lift(texture2D(tGrassN, at).rg, 0.9); rough = 0.95;
       } else { vec3 tone; asphalt(vPlace.xz * 1.3, tone, bump, rough); diffuseColor.rgb *= mix(vec3(1.0), tone, 0.8); }` }),
     bridge: patch(plain(), "cầu", t.macro, { uniforms: {}, head: STONE, body: `

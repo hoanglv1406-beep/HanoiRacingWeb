@@ -35,10 +35,8 @@ Tất cả lấy từ [Poly Haven](https://polyhaven.com), giấy phép [CC0](ht
 | [Granite Tile 04](https://polyhaven.com/a/granite_tile_04), Amal Kumar | Vỉa hè lát gạch 40 x 40 cm | Khử màu nâu, đậm nhạt từng viên |
 | [Leafy Grass](https://polyhaven.com/a/leafy_grass), Charlotte Baglioni | Thảm cỏ | Đổi màu |
 | [Japanese Camphor Bark](https://polyhaven.com/a/japanese_camphor_bark), Charlotte Baglioni | Vỏ cây | Khử màu |
-| [Island Tree 02](https://polyhaven.com/a/island_tree_02), Rob Tuytel, Rico Cilliers | Khóm lá của cây tán rộng, cây phố | Chụp khóm lá thành ảnh (`scripts/build-leaves.mjs`), đổi màu; thân và dáng cây do `src/world/treeShapes.ts` dựng |
-| [Jacaranda Tree](https://polyhaven.com/a/jacaranda_tree), Rico Cilliers, Rob Tuytel | Khóm lá của cây tán dẹt | Như trên |
 
-Nắp cống, hố thu nước, vết vá, vết dầu, vệt lốp, vết nứt do `tools/look/surfaces.py` tự vẽ. Khóm cỏ, khóm hoa do `tools/look/plants.py` tự vẽ. Cột đèn, ghế đá do `src/world/streetProps.ts` tự dựng.
+Nắp cống, hố thu nước, vết vá, vết dầu, vệt lốp, vết nứt do `tools/look/surfaces.py` tự vẽ. Khóm lá do `tools/look/leaves.py` tự vẽ từng chiếc, thân và dáng cây do `src/world/treeShapes.ts` dựng. Khóm cỏ, khóm hoa do `tools/look/plants.py` tự vẽ. Cột đèn, ghế đá do `src/world/streetProps.ts` tự dựng.
 
 ## Âm thanh
 Tiếng va, quẹt, lốp rít được tổng hợp trong `src/view/carAudio.ts`, không dùng file của ai.
