@@ -1,8 +1,8 @@
 # TRẠNG THÁI
 
-Cập nhật: 2026-12-30
+Cập nhật: 2026-12-31
 
-**Đang ở:** GĐ4 phần B trên nhánh `gd4b-nha`. Phần A đã duyệt và gộp vào `main` ngày 2026-12-30.
+**Đang ở:** GĐ4 phần B đã làm xong trên nhánh `gd4b-nha`, chờ duyệt, chưa gộp vào `main`. Phần A đã duyệt và gộp vào `main` ngày 2026-12-30.
 
 | Giai đoạn | Trạng thái |
 | --- | --- |
@@ -12,7 +12,7 @@ Cập nhật: 2026-12-30
 | GĐ3 phần A: luật đua, tính giờ, menu | Xong |
 | GĐ3 phần B: đua với AI | Xong, tag `gd3-done`, đã duyệt 2026-12-30 |
 | GĐ4 phần A: ánh sáng, mặt đường, cây, mặt hồ | Xong, đã duyệt 2026-12-30, đã gộp vào `main` |
-| GĐ4 phần B: sửa cây và nắng, mặt tiền nhà, công trình riêng, nút đo | Đang làm trên `gd4b-nha` |
+| GĐ4 phần B: sửa cây và nắng, mặt tiền nhà, công trình riêng, nút đo | Xong trên `gd4b-nha`, chờ duyệt |
 | GĐ4 phần C: hoàng hôn, đêm, mưa | Chưa bắt đầu |
 | GĐ5, GĐ6 | Chưa bắt đầu |
 
@@ -41,6 +41,27 @@ OSM ngày 30/12/2026: đầu bắc hồ không có nhà nào mới hay bị xóa
 
 Mục 4: Cài đặt có "Đo hiệu năng" (`src/core/bench.ts`): 60 giây đua 6 xe ở mức đang chọn, rồi 6 giây không vẽ gì để đo riêng cái máy. Khung khựng tính là do game nếu CPU hoặc card đồ họa của game cũng chậm theo, do máy nếu game làm xong đúng nhịp mà khung vẫn tới muộn, còn lại ghi "chưa rõ". Đã thử trong Chrome: ba khung cố tình làm khựng đều bị tính là do game. Trường hợp máy bận mới thử bằng số giả lập trong `tests/bench.test.ts`. Chỉ mở được từ menu chính, không mở được khi đang dở cuộc đua.
 
+### Nghiệm thu phần B (2026-12-31)
+| Mức | FPS | 1% thấp | Lượt vẽ | Tam giác |
+| --- | --- | --- | --- | --- |
+| Thấp | 144,0 | 139,4 | 214 | 0,88 triệu |
+| Vừa | 144,0 | 137,3 | 266 | 1,19 triệu |
+| Cao | 144,0 | 139,6 | 280 | 1,37 triệu |
+
+- Đo 20 giây, 6 xe, RTX 4050, màn hình 144 Hz nên FPS bị chặn ở 144. Bài `fps-test` mức Vừa: cao nhất 280 lượt vẽ, 1,25 triệu tam giác.
+- Tải lần đầu 29,6 MB. Tab game 270 đến 430 MB, không tăng dần qua 20 lần vào ra và 10 cuộc đua.
+- 148/148 test, `verify` ĐẠT, tường trùng mặt 0 m, va chạm và đường trùng từng byte với trước phần B, 3/3 cuộc đua AI đủ xe về đích.
+- Trong Chrome: `drive-test` cả bốn phần, `race-test` các phần `menu`, `dua`, `luat`, `doixe`, `ram`, `ai`, `ramai`, `do` đều đạt.
+- **Còn hỏng: `race-test vaxe` lúc đạt lúc không** (phần B hỏng 4/4 lần, bản `main` cũ hỏng 2/4 lần). Đối thủ xếp ngẫu nhiên nên cú húc mỗi lần một khác; hai điều kiện "dính dưới 5 giây" và "mất tốc độ" không ổn định. Mã vật lý và đua không đổi ở phần B. Nên sửa bài thử cho xếp xe cố định rồi mới kết luận được.
+- Bài RAM bắt được 12 lưới cây mẫu nằm lại trên card sau khi chụp ảnh cây xa, đã giải phóng.
+
+### Còn giả ở phần B
+- Kiểu nhà, màu, cửa, biển hiệu là suy đoán theo kích thước và khu vực. Trong nhà không có gì, kính chỉ là hình vẽ.
+- Trừ phần nhô ra, cửa là hình phẳng: nhìn sát và chéo sẽ thấy.
+- Hàng trong cửa tiệm lặp lại, nhìn gần giống giá sách. Sân trong các khu nhà cơ quan còn trống trơn.
+- Nhà chưa soi bóng xuống hồ. Cây nhìn từ trên cao, sát tán còn thấy mảng lá. Đảo Tháp Rùa có mép thẳng theo đường viền OSM.
+- Đền Ngọc Sơn là một khối, chưa tách ba nếp nhà.
+
 ## Kết quả GĐ4 phần A: ánh sáng, mặt đường, cây, mặt hồ
 FPS khi 6 xe thể thao bám sát, 1920x1080, RTX 4050, mỗi lượt 13 giây (`scripts/fps-race.mjs`):
 
@@ -68,7 +89,7 @@ FPS khi 6 xe thể thao bám sát, 1920x1080, RTX 4050, mỗi lượt 13 giây (
 3. Cỏ mọc lấn bó vỉa, lá quá rực, mức Thấp ẩn cây mà va chạm vẫn còn.
 
 ### Còn giả, chưa sửa
-- Nhà vẫn là khối trơn: phần B.
+- Nhà vẫn là khối trơn: đã xử lý ở phần B.
 - Cành lớn dưới tán hơi trơ, ba dáng cây lặp lại khi nhìn cả hàng. Tán nhìn gần còn thấy mảng lá phẳng.
 - Nhà cửa không soi bóng xuống hồ, chỉ có trời, cây, kè, Tháp Rùa, cầu Thê Húc.
 - Bóng cây không đổ lên mặt nước.
