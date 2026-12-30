@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { MIRRORED } from "./lake";
 import { createDecals, createStone, type SurfaceTextures } from "./surfaces";
 import { tileDistance } from "./mapData";
 
@@ -111,7 +112,7 @@ export class Dressing {
     for (const line of data.beds ?? []) stones.add(line, BED);
     for (const line of data.banks ?? []) stones.add(line, bankProfile(line[1]! / 100 - this.waterLevel + 0.4));
     const add = (geometry: THREE.BufferGeometry, material: THREE.Material) => { const mesh = new THREE.Mesh(geometry, material); mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; this.group.add(mesh); return mesh; };
-    if (stones.index.length) tile.built.stone = add(stones.build(), this.stone);
+    if (stones.index.length) { tile.built.stone = add(stones.build(), this.stone); if (data.banks) tile.built.stone.layers.enable(MIRRORED); }
     if (data.decals?.length) { tile.built.decals = add(decalGeometry(data.decals), this.paint); tile.built.decals.renderOrder = -2; }
   }
 }

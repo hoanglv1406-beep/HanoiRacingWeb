@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { GROUND_MESHES, type GroundMesh } from "./colliders";
+import { MIRRORED } from "./lake";
 import { type Manifest, tileDistance } from "./mapData";
 import type { SurfaceName } from "./surfaces";
 
@@ -33,7 +34,7 @@ export class TileStreamer {
 
   /** Công trình chính luôn hiện, dù ở xa. */
   async loadLandmarks(): Promise<void> {
-    this.group.add(await this.fetch("landmarks.glb"));
+    const marks = await this.fetch("landmarks.glb"); marks.traverse((node) => node.layers.enable(MIRRORED)); this.group.add(marks);
   }
 
   get idle(): boolean {

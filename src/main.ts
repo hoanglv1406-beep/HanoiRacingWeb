@@ -36,6 +36,7 @@ import { type ColliderFile, ColliderStreamer } from "./world/colliders";
 import { groundHeight, type Manifest, type RoadGraph, RoadIndex, toLatLon } from "./world/mapData";
 import { type DressFile, Dressing } from "./world/dress";
 import { Foliage, loadFoliageTextures } from "./world/foliage";
+import { Lake, MIRRORED } from "./world/lake";
 import { createSurfaces, loadSurfaceTextures, setAnisotropy } from "./world/surfaces";
 import { KTX2Loader } from "three/examples/jsm/loaders/KTX2Loader.js";
 import { TileStreamer } from "./world/tileStreamer";
@@ -121,6 +122,7 @@ async function start(status: HTMLElement, help: HTMLElement, loading: HTMLElemen
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
   document.body.prepend(renderer.domElement);
   renderer.toneMapping = THREE.CustomToneMapping; renderer.toneMappingExposure = EXPOSURE;
+  renderer.info.autoReset = false;
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
   const gpu = readGpu(renderer.getContext());
   let loaded = 0;
@@ -151,7 +153,8 @@ async function start(status: HTMLElement, help: HTMLElement, loading: HTMLElemen
   scene.add(sun, sky);
 
   ktx.dispose(); // chỉ tắt các luồng giải mã
-  const tiles = new TileStreamer(manifest, BASE, createSurfaces(textures, 8)), dressing = new Dressing(dress, textures, manifest.waterLevel, manifest.tileSize);
+  const lake = new Lake(manifest.waterLevel, water, sky.material.uniforms.map!.value as THREE.Texture, fog); sky.layers.enable(MIRRORED); sun.layers.enable(MIRRORED);
+  const tiles = new TileStreamer(manifest, BASE, createSurfaces(textures, 8, lake.material)), dressing = new Dressing(dress, textures, manifest.waterLevel, manifest.tileSize);
   const centerlines = createCenterlines(graph);
   const foliage = new Foliage(dress, plants, manifest, renderer);
   scene.add(tiles.group, dressing.group, foliage.group, centerlines);
@@ -315,7 +318,7 @@ async function start(status: HTMLElement, help: HTMLElement, loading: HTMLElemen
     if (quality === settings.quality) return;
     quality = settings.quality;
     const look = qualitySpec(settings.quality);
-    sun.apply(look); foliage.apply(look); setAnisotropy(textures, look.anisotropy); for (const fleet of fleets.values()) fleet.full = look.fullCars;
+    sun.apply(look); foliage.apply(look); lake.apply(look.mirror); setAnisotropy(textures, look.anisotropy); for (const fleet of fleets.values()) fleet.full = look.fullCars;
     resize();
   };
   const menu = new Menu(document.body, {
@@ -564,7 +567,9 @@ async function start(status: HTMLElement, help: HTMLElement, loading: HTMLElemen
     if (sinceStream > 0.1) { sinceStream = 0; frames.time("stream", stream); }
     frames.time("effects", () => foliage.update(moving, camera));
     hazeAt(fog, camera.position.y);
-    frames.time("render", () => renderer.render(scene, planHalf ? plan : camera));
+    // Đếm gộp lượt vẽ phản chiếu lẫn lượt chính.
+    renderer.info.reset();
+    frames.time("render", () => { lake.update(moving, renderer, scene, planHalf ? plan : camera, (on) => foliage.flat(on)); renderer.render(scene, planHalf ? plan : camera); });
     smoke.frames += 1;
     // Màn hình tải chỉ mất khi map quanh xe đã đủ và xe đã đứng trên đường.
     if (waiting && rehearsal !== "xong" && smoke.frames > 10 && onGround && tiles.idle) rehearse();

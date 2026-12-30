@@ -69,7 +69,7 @@ const STONE = `
   }
 `;
 
-export function createSurfaces(t: SurfaceTextures, anisotropy: number): Record<SurfaceName, THREE.MeshStandardMaterial> {
+export function createSurfaces(t: SurfaceTextures, anisotropy: number, water: THREE.Material): Record<SurfaceName, THREE.Material> {
   setAnisotropy(t, anisotropy);
   const plain = (options: THREE.MeshStandardMaterialParameters = {}) => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, ...options });
   const asphalt = { tAsphalt: t.asphalt_c, tAsphaltN: t.asphalt_n };
@@ -108,7 +108,7 @@ export function createSurfaces(t: SurfaceTextures, anisotropy: number): Record<S
       } else { vec3 tone; asphalt(vPlace.xz * 1.3, tone, bump, rough); diffuseColor.rgb *= mix(vec3(1.0), tone, 0.8); }` }),
     bridge: patch(plain(), "cầu", t.macro, { uniforms: {}, head: STONE, body: `
       diffuseColor.rgb *= stoneTone(abs(facing.y) > 0.5 ? vPlace.xz : vec2(vPlace.x + vPlace.z, vPlace.y));` }),
-    water: plain({ roughness: 0.2 }), building: plain(), landmark: plain(),
+    water, building: plain(), landmark: plain(),
   };
 }
 

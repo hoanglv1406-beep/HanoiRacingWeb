@@ -8,6 +8,8 @@ const [label = "thu", quality = "", only = ""] = process.argv.slice(2), OUT = `a
 /** [tên, mét trên tuyến đua, camera: 0 sau gần, 1 sau xa, 2 trong xe] */
 const DRIVE = [["lai-1-dinh-tien-hoang", 180, 0], ["lai-2-dau-bac-ho", 560, 0], ["lai-3-le-thai-to", 900, 1], ["lai-4-le-thai-to-nam", 1290, 0], ["lai-5-trong-xe-hang-khay", 1560, 2]];
 const HIGH = [["cao-1-toan-canh", [60, 210, 620], [-10, 0, 40]], ["cao-2-thap-rua", [95, 34, 250], [-20, 2, 60]], ["cao-3-ven-ho", [70, 26, 285], [118, 0, 130]]];
+/** Góc cận cảnh để soi lỗi, chỉ chụp khi gọi đích danh. */
+const NEAR = [["can-1-bo-ho", [66, 1.9, 120], [0, 1, 40]], ["can-2-ke-da", [84, 0.6, 60], [92, -0.6, -20]], ["can-3-via-he", [118, 1.7, 60], [121, 0.4, 30]], ["can-4-tan-cay", [112, 1.7, 0], [104, 6, -30]]];
 const wanted = (name) => !only || only.split(",").some((part) => name.includes(part)), wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const problems = [], stats = {};
 let server, browser;
@@ -32,7 +34,7 @@ try {
     await page.keyboard.press("Escape"); await shoot(name); await page.keyboard.press("Escape"); await wait(150);
   }
   await page.addStyleTag({ content: "body > *:not(canvas):not(script) { display: none !important }" });
-  for (const [name, from, to] of HIGH) {
+  for (const [name, from, to] of [...HIGH, ...NEAR.filter(([name]) => only && wanted(name))]) {
     if (!wanted(name)) continue;
     await page.evaluate((f, t) => window.__view.look(f, t), from, to); await wait(200);
     await page.waitForFunction(() => window.__view.ready(), { timeout: 30000 }); await shoot(name);

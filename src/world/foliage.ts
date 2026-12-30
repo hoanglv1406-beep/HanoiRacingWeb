@@ -4,6 +4,7 @@ import { castInstanced } from "../vehicle/carLod";
 import type { QualitySpec } from "../view/quality";
 import { SUN } from "../view/sky";
 import type { DressFile } from "./dress";
+import { MIRRORED } from "./lake";
 import type { Manifest } from "./mapData";
 import { lakeLamp, stoneBench, streetLamp } from "./streetProps";
 import { buildTree, SHAPES, TREE_HEIGHT, type TreeModel } from "./treeShapes";
@@ -51,6 +52,7 @@ export class Foliage {
   private readonly trees: Pool[] = [];
   private readonly flowers: Pool;
   private readonly time = { value: 0 };
+  private far = 90;
   private readonly cut = { value: 90 };
   private readonly keep = { value: 1 };
   private readonly grassAt = { value: new THREE.Vector4(0, 0, 40, 0) };
@@ -171,7 +173,7 @@ export class Foliage {
     };
     material.customProgramCacheKey = () => "cây ảnh phẳng";
     const mesh = new THREE.InstancedMesh(geometry, material, count);
-    mesh.instanceMatrix.set(flat.matrices); mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(flat.tints), 3); mesh.frustumCulled = false; mesh.name = "cây xa";
+    mesh.instanceMatrix.set(flat.matrices); mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(flat.tints), 3); mesh.frustumCulled = false; mesh.name = "cây xa"; mesh.layers.enable(MIRRORED);
     return mesh;
   }
 
@@ -226,12 +228,15 @@ export class Foliage {
 
   apply({ trees, treeNear, treeFar, small, shadowRange }: QualitySpec): void {
     for (const pool of this.trees) { const [near, mid, casters] = pool.levels; Object.assign(near!, { from: 0, to: treeNear }); Object.assign(mid!, { from: treeNear, to: treeFar }); Object.assign(casters!, { from: 0, to: Math.min(treeFar * 1.3, shadowRange) }); }
-    this.cut.value = treeFar; this.keep.value = trees;
+    this.cut.value = this.far = treeFar; this.keep.value = trees;
     this.flowers.levels[0]!.to = small * FLOWER_RANGE_FACTOR;
     // Lưới cỏ đặt lệch về phía trước camera nên bán kính lưới chỉ cần hai phần ba tầm nhìn cỏ.
     const half = Math.min(Math.ceil(small * 0.46 / GRASS_STEP), GRASS_HALF); this.grassAt.value.z = half * GRASS_STEP / 0.66; this.grass.count = (half * 2) ** 2;
     this.last.x = 1e9;
   }
+
+  /** Bật trong lúc vẽ hình soi xuống hồ: cây gần cũng dùng ảnh phẳng. */
+  flat(on: boolean): void { this.cut.value = on ? 0 : this.far; }
 
   /** Gọi mỗi khung hình. */
   update(dt: number, camera: THREE.Camera): void {
