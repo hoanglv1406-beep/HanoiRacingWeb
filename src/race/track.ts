@@ -47,11 +47,16 @@ export class Track {
   readonly gates: number[];
   readonly grid: GridSlot[];
   private readonly points: RaceLoop["points"];
+  /** Hướng đường tại từng mét, làm mượt trên 8 m. */
+  private readonly dirX: Float64Array;
+  private readonly dirZ: Float64Array;
   /** Mọi con đường không thuộc tuyến đua. */
   private readonly streets: RoadGraph["edges"];
 
   constructor(loop: RaceLoop, roads: RoadGraph) {
     this.points = loop.points; this.length = loop.length;
+    this.dirX = new Float64Array(this.length); this.dirZ = new Float64Array(this.length);
+    for (let i = 0; i < this.length; i += 1) { const [ax, , az] = this.at(i - 4), [bx, , bz] = this.at(i + 4), d = Math.hypot(bx - ax, bz - az) || 1; this.dirX[i] = (bx - ax) / d; this.dirZ[i] = (bz - az) / d; }
     const own = new Set(loop.sections.map(({ edge }) => edge));
     this.streets = roads.edges.filter((_, i) => !own.has(i));
     this.left = this.closeSide(1); this.right = this.closeSide(-1);
@@ -76,6 +81,17 @@ export class Track {
     const i = Math.floor(s), t = s - i, [ax, ay, az] = this.at(i), [bx, by, bz] = this.at(i + 1), [dx, dz] = this.direction(Math.round(s));
     return [ax + (bx - ax) * t + dz * side, ay + (by - ay) * t, az + (bz - az) * t - dx * side];
   }
+
+  /** Như offset() nhưng hướng ngang cũng nội suy, nên chạy dọc đường thì điểm đi mượt, không giật từng mét. Dùng cho xe AI. */
+  point(s: number, side: number, out: Point3 = [0, 0, 0]): Point3 {
+    const i = Math.floor(s), t = s - i, [ax, ay, az] = this.at(i), [bx, by, bz] = this.at(i + 1), a = wrap(i, this.length), b = wrap(i + 1, this.length);
+    const dx = this.dirX[a]! * (1 - t) + this.dirX[b]! * t, dz = this.dirZ[a]! * (1 - t) + this.dirZ[b]! * t, d = Math.hypot(dx, dz) || 1;
+    out[0] = ax + (bx - ax) * t + dz / d * side; out[1] = ay + (by - ay) * t; out[2] = az + (bz - az) * t - dx / d * side;
+    return out;
+  }
+
+  /** Hướng đường (radian quanh trục đứng, 0 là +z) tại mét thứ s. */
+  heading(s: number): number { const i = wrap(Math.round(s), this.length); return Math.atan2(this.dirX[i]!, this.dirZ[i]!); }
 
   slot(s: number, side: number): GridSlot {
     const [x, y, z] = this.offset(s, side), [dx, dz] = this.direction(Math.round(s));

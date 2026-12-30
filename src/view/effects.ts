@@ -150,7 +150,7 @@ export class CarEffects {
       return;
     }
     // Đâm mạnh thì nhiều tia; quẹt dọc thì vài tia mỗi bước.
-    const count = kind === "wall" ? Math.min(Math.round(force * 3), 45) : Math.random() < force / 25 ? 2 : 0;
+    const count = kind !== "scrape" ? Math.min(Math.round(force * 3), 45) : Math.random() < force / 25 ? 2 : 0;
     for (let i = 0; i < count; i += 1) {
       const kick = 1.5 + Math.random() * 3;
       this.particles.add("spark", x + spread(0.15), y + spread(0.3), z + spread(0.15), vx * 0.55 + normal.x * kick + spread(3), 0.8 + Math.random() * 3, vz * 0.55 + normal.z * kick + spread(3));

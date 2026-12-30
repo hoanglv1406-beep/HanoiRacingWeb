@@ -58,13 +58,19 @@ export class LapTracker {
   private wrongSeconds = 0;
   private readonly probe: Spot = { s: 0, side: 0 };
 
-  constructor(readonly track: Track) {}
+  /**
+   * @param pick chọn chỗ đặt lại xe quanh mét thứ `s`, không vượt lên trước nó. Mặc định là giữa đường; cuộc đua nhiều xe thì tránh xe khác.
+   * @param fine giây phạt mỗi lần đặt lại. Đua với xe khác thì mất chỗ đã là phạt.
+   */
+  constructor(readonly track: Track, private readonly pick: (s: number) => Spot = (s) => ({ s, side: 0 }), private readonly fine = RESET_FINE) {}
 
   /** Đồng hồ chạy từ lúc xuất phát, chưa kể phạt. */
   get raceTime(): number { return this.clock; }
   /** Thời gian vòng này, có và không kể phạt. */
   get lapTime(): number { return this.clock - this.lapStart + this.penalty; }
   get lapClock(): number { return this.clock - this.lapStart; }
+  /** Giây phạt đang mang trong vòng này. */
+  get fines(): number { return this.penalty; }
 
   /** Vào cuộc đua mới, xe đang đứng ở (x, z) sau vạch xuất phát. */
   start(x: number, z: number): void {
@@ -95,6 +101,13 @@ export class LapTracker {
 
   /** Người chơi nhấn R. */
   giveUp(): void { this.sendBack(false); }
+
+  /** Xe bị đặt sang mét thứ `s` gần đó (gỡ kẹt), quãng đường đã đi tính theo. */
+  relocate({ s, side }: Spot): GridSlot {
+    this.travel += this.track.gap(s, this.spot.s); this.spot.s = s; this.spot.side = side;
+    this.clearOff(); this.wrongSeconds = 0; this.wrongWay = false;
+    return this.track.slot(s, side);
+  }
 
   private watchDirection(dt: number, vx: number, vz: number, heading: number): void {
     const [dx, dz] = this.track.direction(Math.round(this.spot.s)), along = vx * dx + vz * dz, facing = Math.sin(heading) * dx + Math.cos(heading) * dz;
@@ -140,10 +153,10 @@ export class LapTracker {
 
   /** Về giữa đường ở checkpoint đã qua gần nhất. Chỗ đó không bao giờ ở phía trước chỗ xa nhất đã tới, nên không lợi được gì. */
   private sendBack(forced: boolean): void {
-    const s = this.track.gates[this.next - 1]!, spot = this.track.slot(s, 0);
-    this.penalty += RESET_FINE; this.travel = s;
-    this.spot.s = s; this.spot.side = 0;
+    const gate = this.track.gates[this.next - 1]!, { s, side } = this.pick(gate);
+    this.penalty += this.fine; this.travel = gate + Math.min(this.track.gap(s, gate), 0);
+    this.spot.s = s; this.spot.side = side;
     this.clearOff(); this.wrongSeconds = 0; this.wrongWay = false;
-    this.events.push({ kind: "return", seconds: RESET_FINE, forced, spot });
+    this.events.push({ kind: "return", seconds: this.fine, forced, spot: this.track.slot(s, side) });
   }
 }

@@ -1,6 +1,6 @@
 import RAPIER from "@dimforge/rapier3d-compat";
 import * as THREE from "three";
-import { CAR_GROUPS, WHEEL_RAY } from "../world/colliders";
+import { BUMPER_GROUPS, CAR_GROUPS, WHEEL_RAY } from "../world/colliders";
 import { Drivetrain } from "./drivetrain";
 import type { CarSpec } from "./carSpec";
 import { loadGrip, sideShare, tireCurve } from "./tires";
@@ -44,7 +44,14 @@ export interface WheelState { x: number; z: number; front: boolean; load: number
   readonly point: THREE.Vector3 }
 
 /** Một cú va để làm rung, tia lửa, bụi, tiếng động. `force` là vận tốc bị đổi (m/s). */
-export interface CarEvent { kind: "wall" | "scrape" | "kerb"; force: number; point: THREE.Vector3; /** Hướng từ vật cản về phía xe. */ normal: THREE.Vector3 }
+export interface CarEvent { kind: "wall" | "car" | "scrape" | "kerb"; force: number; point: THREE.Vector3; /** Hướng từ vật cản về phía xe. */ normal: THREE.Vector3 }
+/**
+ * Khối để xe va với xe: lăng trụ đứng, mọi loại xe cùng một khoảng cao độ. Mặt bên thẳng đứng nên hai xe chỉ đẩy ngang,
+ * xe thấp không chui xuống gầm xe cao và xe cao không trèo lên. Bốn góc vát để quẹt nhau thì trượt ra chứ không móc vào nhau.
+ */
+const BUMPER_LOW = 0.2, BUMPER_HIGH = 0.9, BUMPER_CHAMFER = 0.45;
+/** Cú va giữa hai xe chỉ được đẩy lên tối đa chừng này (m/s), và lắc thân xe chừng này (radian/giây). */
+const CAR_LIFT = 0.15, CAR_TILT = 0.5;
 /** Hiệu ứng chỉ cần các cú va gần nhất. */
 const MAX_EVENTS = 24;
 /** Mặt đất dưới bánh nhô lên đột ngột hơn chừng này (m) là bó vỉa. */
@@ -95,6 +102,7 @@ export class Vehicle {
   /** Tải mỗi bánh khi đứng yên (N). */
   private readonly normalLoad = [0, 0, 0, 0];
   private readonly hulls: RAPIER.Collider[] = [];
+  private readonly bumper: RAPIER.Collider;
   /** Vận tốc mà xe sẽ có sau bước này nếu không chạm vật gì. */
   private readonly wall = new THREE.Vector3();
   /** Vừa chạm tường trong bao nhiêu bước vật lý trở lại đây, và đã đứng kẹt bao lâu (giây). */
@@ -118,6 +126,9 @@ export class Vehicle {
     for (const [shape, y, z] of [[box(halfWidth, 0.17, (nose + tail) / 2), hullHeight, (nose - tail) / 2], [box(cabin.halfWidth, cabin.halfHeight, cabin.halfLength), cabin.y, cabin.z]] as const) {
       this.hulls.push(world.createCollider(shape.setTranslation(0, y, z).setDensity(0).setCollisionGroups(CAR_GROUPS).setFriction(0.15), this.body));
     }
+    const corner = BUMPER_CHAMFER, outline = [[halfWidth, nose - corner], [halfWidth - corner, nose], [corner - halfWidth, nose], [-halfWidth, nose - corner], [-halfWidth, corner - tail], [corner - halfWidth, -tail], [halfWidth - corner, -tail], [halfWidth, corner - tail]] as const;
+    this.bumper = world.createCollider(RAPIER.ColliderDesc.convexHull(new Float32Array(outline.flatMap(([x, z]) => [x, BUMPER_LOW, z, x, BUMPER_HIGH, z])))!
+      .setDensity(0).setCollisionGroups(BUMPER_GROUPS).setFriction(0.08).setRestitution(0.15), this.body);
     this.drivetrain = new Drivetrain(spec);
     this.controller = world.createVehicleController(this.body);
     this.controller.indexUpAxis = 1;
@@ -141,6 +152,8 @@ export class Vehicle {
     const { spec, controller } = this, { mass } = spec;
     this.body.setAdditionalMassProperties(mass, { x: 0, y: spec.massHeight, z: spec.massForward },
       { x: mass * 1.35, y: mass * 1.5, z: mass * 0.4 }, { x: 0, y: 0, z: 0, w: 1 }, true);
+    // Không gọi thì tới hết bước vật lý kế tiếp Rapier vẫn coi xe nặng 0 kg, và hệ treo tính với số 0 đó sẽ hỏng luôn về sau.
+    this.body.recomputeMassPropertiesFromColliders();
     // Tường có độ nảy 0 và Rapier lấy trung bình hai bên, nên độ nảy thật bằng một nửa số này.
     for (const hull of this.hulls) hull.setRestitution(Math.min(0.36 * spec.bounce, 1));
     const omega = 2 * Math.PI * spec.rideHz, stiffness = omega * omega / 4;
@@ -349,9 +362,26 @@ export class Vehicle {
     else if (Math.hypot(now.x, now.z) > 1.5) this.emit("scrape", Math.hypot(now.x, now.z), arm, push);
   }
 
+  /** Va với xe khác: ghi lại cú va, và không cho nó hất xe lên. */
+  private feelCars(): void {
+    const { body, world, free, push, arm } = this;
+    let touching = false;
+    world.contactPairsWith(this.bumper, (other) => world.contactPair(this.bumper, other, (manifold) => {
+      if (touching || manifold.numSolverContacts() === 0) return;
+      arm.copy(manifold.solverContactPoint(0)! as THREE.Vector3); push.copy(manifold.normal() as THREE.Vector3); touching = true;
+    }));
+    if (!touching) return;
+    const now = body.linvel(), dx = now.x - free.x, dz = now.z - free.z, force = Math.hypot(dx, dz), turn = body.angvel();
+    if (push.dot(this.turn.set(dx, 0, dz)) < 0) push.negate();
+    if (now.y > free.y + CAR_LIFT) body.setLinvel({ x: now.x, y: free.y + CAR_LIFT, z: now.z }, true);
+    body.setAngvel({ x: clamp(turn.x, -CAR_TILT, CAR_TILT), y: clamp(turn.y, -4, 4), z: clamp(turn.z, -CAR_TILT, CAR_TILT) }, true);
+    if (force > 0.8) this.emit("car", force, arm, push);
+    else if (Math.hypot(now.x, now.z) > 1.5) this.emit("scrape", Math.hypot(now.x, now.z) * 0.5, arm, push);
+  }
+
   /** Gọi ngay sau world.step(). */
   afterStep(): void {
-    this.feelWalls();
+    this.feelWalls(); this.feelCars();
     this.previous.copy(this.current);
     this.capture();
   }
