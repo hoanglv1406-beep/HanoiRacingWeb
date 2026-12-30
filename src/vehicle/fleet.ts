@@ -47,6 +47,9 @@ export class Fleet {
       if (paint) mesh.setColorAt(0, new THREE.Color("#ffffff"));
       this.group.add(mesh); this.parts.push({ mesh, part, per, paint, lit });
     };
+    // Bản sao riêng cho đội xe (ảnh vẫn dùng chung): thân xe người chơi vẽ thường, đội xe vẽ instancing. Chung vật liệu thì three.js đổi shader qua lại
+    // mỗi khung hình, sinh gần 20 MB rác mỗi giây, và cứ vài giây lại khựng vì dọn rác.
+    const own = new Map<THREE.Material, THREE.Material>(), copy = (material: THREE.Material) => { let mine = own.get(material); if (!mine) own.set(material, mine = material.clone()); return mine; };
     for (const part of view.parts()) {
       const { name } = part.material, paint = name === "Paint 1 Carmine" || name === "Paint";
       if (paint) { const own = part.material.clone(); own.color.set("#ffffff"); if (black) paintOver(own); add(part, own, true); }
@@ -54,7 +57,7 @@ export class Fleet {
         // Xe người chơi đổi độ sáng ngay trên vật liệu của nó, nên đội xe phải có vật liệu riêng.
         const off = part.material.clone(); off.emissiveIntensity = name === "Brakelight" ? 0.45 : 0.06; add(part, off);
         if (name === "Brakelight") { const on = part.material.clone(); on.emissiveIntensity = 9; add(part, on, false, true); }
-      } else add(part, part.material);
+      } else add(part, copy(part.material));
     }
     this.shadow = new THREE.InstancedMesh(view.shadow.geometry, view.shadow.material.clone(), size);
     this.shadow.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.shadow.frustumCulled = false; this.shadow.renderOrder = -1;

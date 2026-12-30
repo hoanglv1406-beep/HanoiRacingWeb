@@ -4,6 +4,7 @@ import { NodeIO } from "@gltf-transform/core";
 import { EXTMeshoptCompression, KHRMeshQuantization } from "@gltf-transform/extensions";
 import { MeshoptDecoder } from "meshoptimizer";
 import { STEP } from "../src/core/fixedStep";
+import { createPhysics } from "../src/core/physicsWorld";
 import type { RaceLoop } from "../src/vehicle/autopilot";
 import type { CarSpec } from "../src/vehicle/carSpec";
 import { SPORT_CAR } from "../src/vehicle/sportCar";
@@ -21,7 +22,7 @@ export function record(name: string, data: unknown): void {
   writeFileSync(`artifacts/gd2/${name}.json`, JSON.stringify(data, (_, v) => (typeof v === "number" ? +v.toFixed(2) : v), 1));
 }
 
-const newWorld = () => { const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 }); world.timestep = STEP; return world; };
+const newWorld = createPhysics;
 
 /** Xe trên bãi phẳng vô tận, để đo hiệu năng thuần. */
 export function flatPad(change: Partial<CarSpec> = {}, base: CarSpec = SPORT_CAR) {

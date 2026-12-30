@@ -115,11 +115,13 @@ export class CarView {
     };
     this.steering = part("steer");
     this.steerRest.copy(this.steering.quaternion);
+    // Một vật liệu mà lúc vẽ thường lúc vẽ instancing thì three.js phải tính lại chương trình shader mỗi lần đổi, tức là nhiều lần mỗi khung hình.
+    const twins = new Map<THREE.Material, THREE.Material>(), twin = (material: THREE.Material) => { let own = twins.get(material); if (!own) twins.set(material, own = material.clone()); return own; };
     for (const name of ["wheel", "caliper"]) {
       // Chỉ xe thể thao có má phanh rời.
       scene.getObjectByName(name)?.traverse((node) => {
         if (!(node instanceof THREE.Mesh)) return;
-        const mesh = new THREE.InstancedMesh(node.geometry as THREE.BufferGeometry, node.material as THREE.Material, 4), spins = name === "wheel";
+        const mesh = new THREE.InstancedMesh(node.geometry as THREE.BufferGeometry, twin(node.material as THREE.Material), 4), spins = name === "wheel";
         let shared = this.instanced.find((it) => it.spins === spins && it.local.equals(node.matrixWorld));
         if (!shared) {
           mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -143,7 +145,8 @@ export class CarView {
     this.dash.texture.flipY = false;
     need("Dashboard").emissiveMap?.dispose();
     Object.assign(need("Dashboard"), { emissiveMap: this.dash.texture, emissive: new THREE.Color("#ffb066"), emissiveIntensity: 1.1 });
-    need("Glass").depthWrite = false;
+    // Kính trong suốt hai mặt: không bật forceSinglePass thì three.js vẽ hai lượt và dựng lại shader ở mỗi lượt.
+    Object.assign(need("Glass"), { depthWrite: false, forceSinglePass: true });
 
     // Tấm bóng rộng hơn xe 40 cm mỗi bên, 100 điểm ảnh một mét: khối tối dưới gầm và bốn vết đậm sát chân bánh.
     const { shape: { halfWidth, nose, tail }, halfTrack, frontAxle, rearAxle } = spec, middle = (nose - tail) / 2;
@@ -177,12 +180,12 @@ export class CarView {
       const mesh = new THREE.Mesh(node.geometry as THREE.BufferGeometry, material);
       mesh.applyMatrix4(this.matrix.multiplyMatrices(inverse, node.matrixWorld)); ghost.add(mesh);
     });
-    const wheels = this.instanced.filter(({ spins }) => spins);
+    const wheels = this.instanced.filter(({ spins }) => spins), rolling = material.clone();
     for (const child of this.root.children) {
       if (!(child instanceof THREE.InstancedMesh)) continue;
       const part = wheels.find(({ matrices }) => matrices === child.instanceMatrix);
       if (!part) continue;
-      const mesh = new THREE.InstancedMesh(child.geometry as THREE.BufferGeometry, material, 4);
+      const mesh = new THREE.InstancedMesh(child.geometry as THREE.BufferGeometry, rolling, 4);
       for (let i = 0; i < 4; i += 1) {
         const left = i % 2 === 0;
         this.hub.set(left ? spec.halfTrack : -spec.halfTrack, spec.wheelRadius, i < 2 ? spec.frontAxle : -spec.rearAxle);

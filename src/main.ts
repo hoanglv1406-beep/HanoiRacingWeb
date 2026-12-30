@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { createFixedStep, STEP } from "./core/fixedStep";
 import { FrameLog } from "./core/frameLog";
 import { type GpuInfo, readGpu } from "./core/gpu";
+import { createPhysics } from "./core/physicsWorld";
 import { BarrierColliders } from "./race/barriers";
 import { ghostAt } from "./race/ghost";
 import { createRaceProps, UI_FONT } from "./race/props";
@@ -98,6 +99,8 @@ O bật/tắt tim đường OSM (vàng: một chiều, xanh: hai chiều)`;
 const PARKED: Readonly<Controls> = { throttle: 0, brake: 0, steer: 0, handbrake: true };
 /** Menu trưng bày xe: camera xoay quanh xe chừng này radian mỗi giây. */
 const SHOW_SPIN = 0.3;
+/** Cuộc đua chạy thử lúc tải: số giây trên đồng hồ đua, và số bước vật lý mỗi khung hình. */
+const REHEARSAL = 2.5, REHEARSAL_SPEED = 8;
 const BASE = `${import.meta.env.BASE_URL}map/`;
 
 async function getJson<T>(name: string): Promise<T> {
@@ -126,8 +129,7 @@ async function start(status: HTMLElement, help: HTMLElement, loading: HTMLElemen
   ]);
   const views3d = new Map(garage);
   let view = views3d.get(model.id)!;
-  const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
-  world.timestep = STEP;
+  const world = createPhysics();
   const roads = new RoadIndex(graph);
 
   const scene = new THREE.Scene();
@@ -377,8 +379,18 @@ async function start(status: HTMLElement, help: HTMLElement, loading: HTMLElemen
   const fog = scene.fog;
   resize();
   enterMenu();
-  // Địa chỉ có ?vao=tu-do thì bỏ qua menu, dùng cho các script đo.
-  if (new URLSearchParams(location.search).get("vao") === "tu-do") play("free");
+  /** Địa chỉ có ?vao=tu-do thì bỏ qua menu, dùng cho các script đo. */
+  const begin = () => { if (new URLSearchParams(location.search).get("vao") === "tu-do") play("free"); };
+  /**
+   * Chạy thử một cuộc đua ngắn sau màn hình tải. Trình duyệt chỉ biên dịch mã chạy nhiều thành bản nhanh, nên không làm thì
+   * giây đầu tiên của cuộc đua đầu tiên khựng 20 đến 48 ms mỗi khung.
+   */
+  let rehearsal: "chờ" | "đang chạy" | "xong" = "chờ";
+  const rehearse = () => {
+    if (rehearsal === "chờ") { rehearsal = "đang chạy"; say("Đang khởi động máy"); mode = "race"; startRace(); race!.takeOver(); return; }
+    if (race && race.clock < REHEARSAL) return;
+    rehearsal = "xong"; log = []; hits = 0; falls = 0; enterMenu(); begin();
+  };
   hud.visible = true; corner2d.hidden = false; raceHud.rehearse(); // nằm sau màn hình tải, xem vòng lặp vẽ
 
   const smoke = { gpu, rapier: RAPIER.version(), frames: 0, steps: 0 };
@@ -389,14 +401,14 @@ async function start(status: HTMLElement, help: HTMLElement, loading: HTMLElemen
       fly.lookFrom({ x, y, z }, { x: tx, y: ty, z: tz }); stream();
     },
     top: (x, z, half) => { setDriving(false); planHalf = half; scene.fog = null; plan.position.set(x, 1000, z); reframe(); stream(); },
-    ready: () => tiles.idle,
+    ready: () => !waiting && tiles.idle,
     stats: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, tiles: tiles.count, geometries: renderer.info.memory.geometries }),
   };
 
   const frames = new FrameLog();
   window.__drive = {
     frames,
-    ready: () => onGround && tiles.idle,
+    ready: () => !waiting && onGround && tiles.idle,
     autopilot: setPiloting,
     camera: (mode) => { chase.mode = mode; chase.snap(); },
     car: async (id) => { const next = CARS.find((c) => c.id === id); if (!next) throw new Error(`Không có xe "${id}"`); switchCar(next); },
@@ -493,7 +505,7 @@ async function start(status: HTMLElement, help: HTMLElement, loading: HTMLElemen
     last = now; frames.frame(now);
     if (menu.open) menu.poll(now); else input.poll(driving);
     const moving = paused ? 0 : dt;
-    for (let i = 1; i < window.__race!.speed; i += 1) advance(moving);
+    for (let i = 1; i < (rehearsal === "đang chạy" ? REHEARSAL_SPEED : window.__race!.speed); i += 1) advance(moving);
     const share = advance(moving);
     pose.blend(car.previous, car.current, share);
     for (const rival of rivals) rival.pose.blend(rival.car.previous, rival.car.current, share);
@@ -529,7 +541,8 @@ async function start(status: HTMLElement, help: HTMLElement, loading: HTMLElemen
     frames.time("render", () => renderer.render(scene, planHalf ? plan : camera));
     smoke.frames += 1;
     // Màn hình tải chỉ mất khi map quanh xe đã đủ và xe đã đứng trên đường.
-    if (waiting && smoke.frames > 10 && onGround && tiles.idle) { waiting = false; showHud(mode !== "menu"); loading.classList.add("done"); }
+    if (waiting && rehearsal !== "xong" && smoke.frames > 10 && onGround && tiles.idle) rehearse();
+    else if (waiting && rehearsal === "xong" && onGround && tiles.idle) { waiting = false; showHud(mode !== "menu"); loading.classList.add("done"); }
     if (sinceHud > 0.25) {
       const { x, y, z } = driving ? car.current.position : camera.position, { lat, lon } = toLatLon(manifest, x, z);
       const { calls, triangles } = renderer.info.render;
