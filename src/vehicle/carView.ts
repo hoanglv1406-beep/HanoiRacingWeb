@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { KTX2Loader } from "three/examples/jsm/loaders/KTX2Loader.js";
+import { casterGeometry, casterMaterial } from "./carLod";
 import type { CarSpec } from "./carSpec";
 import type { Pose } from "./vehicle";
 
@@ -11,6 +12,8 @@ const ROLL_OVER = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0
 /** Vô lăng quay nhiều hơn bánh xe. */
 const STEER_RATIO = 7;
 const MAX_LEAN = 0.09;
+/** Bóng nắng đã do bóng đổ lo; tấm này chỉ còn là chỗ tối sát gầm, nơi ánh trời không lọt vào. */
+const CONTACT = 0.7;
 
 const hub = new THREE.Vector3(), turn = new THREE.Quaternion(), roll = new THREE.Quaternion(), ONE = new THREE.Vector3(1, 1, 1);
 
@@ -45,32 +48,6 @@ function canvasTexture(width: number, height: number, draw: (g: CanvasRenderingC
   return { texture, g };
 }
 
-/** Bầu trời và phố giản lược để sơn, kính có cái phản chiếu. GĐ4 sẽ thay bằng HDRI. */
-function createEnvironment(renderer: THREE.WebGLRenderer): THREE.Texture {
-  const scene = new THREE.Scene();
-  const { texture } = canvasTexture(4, 256, (g) => {
-    const sky = g.createLinearGradient(0, 0, 0, 256);
-    for (const [stop, color] of [[0, "#4f7bab"], [0.35, "#86a7c4"], [0.5, "#c3cdd2"], [0.505, "#5c5b56"], [1, "#363634"]] as const) sky.addColorStop(stop, color);
-    g.fillStyle = sky; g.fillRect(0, 0, 4, 256);
-  });
-  scene.add(new THREE.Mesh(new THREE.SphereGeometry(50, 32, 32), new THREE.MeshBasicMaterial({ map: texture, side: THREE.BackSide })));
-  const sun = new THREE.Mesh(new THREE.SphereGeometry(2.4, 16, 16), new THREE.MeshBasicMaterial({ color: new THREE.Color(30, 27, 22) }));
-  sun.position.set(-0.55, 1, 0.45).normalize().multiplyScalar(44);
-  scene.add(sun);
-  // Hai dãy nhà hai bên đường.
-  for (let i = 0; i < 14; i += 1) {
-    const height = 5 + (i * 7) % 6, house = new THREE.Mesh(new THREE.BoxGeometry(5, height, 5), new THREE.MeshBasicMaterial({ color: ["#a89a80", "#8b7f6c", "#b5ab98", "#7d827f"][i % 4]! }));
-    house.position.set(i % 2 ? 24 : -24, height / 2 - 2, (i - 6.5) * 5.5);
-    scene.add(house);
-  }
-  const generator = new THREE.PMREMGenerator(renderer);
-  const { texture: environment } = generator.fromScene(scene, 0.01, 0.1, 100);
-  generator.dispose();
-  scene.traverse((node) => { if (node instanceof THREE.Mesh) { node.geometry.dispose(); (node.material as THREE.Material).dispose(); } });
-  texture.dispose();
-  return environment;
-}
-
 /** Hình của xe: thân, bốn bánh quay và nhún, vô lăng, đồng hồ, đèn phanh, bóng dưới gầm. */
 export class CarView {
   /** Đi theo thân xe vật lý. */
@@ -94,16 +71,20 @@ export class CarView {
   private readonly turn = new THREE.Quaternion();
   private readonly one = new THREE.Vector3(1, 1, 1);
 
-  private static environment: THREE.Texture | null = null;
+  /** Khối đơn giản đổ bóng thay cho cả xe, đội xe đối thủ dùng chung. */
+  caster!: THREE.BufferGeometry;
 
-  static async load(url: string, basisPath: string, renderer: THREE.WebGLRenderer, spec: CarSpec): Promise<CarView> {
+  /** `environment`: ảnh trời và phố để sơn, kính soi vào. */
+  static async load(url: string, basisPath: string, renderer: THREE.WebGLRenderer, spec: CarSpec, environment: THREE.Texture): Promise<CarView> {
     const textures = new KTX2Loader().setTranscoderPath(basisPath).detectSupport(renderer);
     const { scene } = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).setKTX2Loader(textures).loadAsync(url);
     textures.dispose(); // chỉ tắt các luồng giải mã
-    // Chỉ xe dùng ảnh phản chiếu này, không để nó ám màu lên map.
-    const envMap = CarView.environment ??= createEnvironment(renderer);
-    scene.traverse((node) => { if (node instanceof THREE.Mesh) (node.material as THREE.MeshStandardMaterial).envMap = envMap; });
-    return new CarView(scene, spec);
+    scene.traverse((node) => { if (node instanceof THREE.Mesh) { (node.material as THREE.MeshStandardMaterial).envMap = environment; node.receiveShadow = true; } });
+    const view = new CarView(scene, spec);
+    view.caster = await casterGeometry(view.parts(), spec);
+    const caster = new THREE.Mesh(view.caster, casterMaterial()); caster.castShadow = true; caster.name = "khối bóng";
+    view.root.add(caster);
+    return view;
   }
 
   private constructor(scene: THREE.Group, spec: CarSpec) {
@@ -128,7 +109,7 @@ export class CarView {
           this.instanced.push(shared = { matrices: mesh.instanceMatrix, local: node.matrixWorld.clone(), spins });
         }
         mesh.instanceMatrix = shared.matrices;
-        mesh.frustumCulled = false;
+        mesh.frustumCulled = false; mesh.receiveShadow = true;
         this.root.add(mesh);
       });
     }
@@ -172,7 +153,7 @@ export class CarView {
    * Vật liệu hở một nửa số điểm mẫu khử răng cưa thay vì trộn màu, nên không lộ ruột xe và không cần sắp thứ tự vẽ.
    */
   createGhost(spec: CarSpec): THREE.Group {
-    const ghost = new THREE.Group(), material = new THREE.MeshLambertMaterial({ color: "#8fd0ff", emissive: "#2f6fa8", alphaToCoverage: true, opacity: 0.45 });
+    const ghost = new THREE.Group(), material = new THREE.MeshStandardMaterial({ roughness: 0.8, color: "#8fd0ff", emissive: "#2f6fa8", alphaToCoverage: true, opacity: 0.45 });
     this.body.updateMatrixWorld(true);
     const inverse = this.body.matrixWorld.clone().invert();
     this.body.traverse((node) => {
@@ -224,7 +205,7 @@ export class CarView {
     ground.roll += (Math.atan2(fl + rl - fr - rr, 4 * spec.halfTrack) - ground.roll) * ease;
     const forward = this.hub.set(0, 0, 1).applyQuaternion(pose.rotation), heading = Math.atan2(forward.x, forward.z);
     // Xe rời đất càng cao thì bóng càng nhạt.
-    shadow.material.opacity = THREE.MathUtils.clamp(1 - (pose.position.y - ground.y) * 1.6, 0.25, 1);
+    shadow.material.opacity = CONTACT * THREE.MathUtils.clamp(1 - (pose.position.y - ground.y) * 1.6, 0.25, 1);
     shadow.position.set(pose.position.x, ground.y + 0.02, pose.position.z);
     shadow.rotation.set(ground.pitch, heading, ground.roll, "YXZ");
   }

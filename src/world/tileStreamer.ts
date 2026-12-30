@@ -11,8 +11,11 @@ const PARALLEL = 4;
 
 export type SurfaceName = "road" | "sidewalk" | "ground" | "water" | "bridge" | "marking" | "building" | "landmark";
 
+/** Những lưới đổ bóng. Mặt đường, vỉa hè thấp nên bóng của chúng không ai thấy. */
+const CASTERS: ReadonlySet<string> = new Set(["building", "landmark", "bridge"]);
+
 function createMaterials(): Record<SurfaceName, THREE.Material> {
-  const plain = (options: THREE.MeshLambertMaterialParameters = {}) => new THREE.MeshLambertMaterial({ vertexColors: true, ...options });
+  const plain = (options: THREE.MeshStandardMaterialParameters = {}) => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0, ...options });
   return {
     road: plain(), sidewalk: plain(), ground: plain(), water: plain(), bridge: plain(), building: plain(), landmark: plain(),
     // Vạch sơn nổi 2 cm: kéo về phía camera để nhìn xa không bị nhấp nháy với mặt đường.
@@ -100,6 +103,7 @@ export class TileStreamer {
       if (!(node instanceof THREE.Mesh)) return;
       (node.material as THREE.Material).dispose();
       node.material = this.materials[node.name as SurfaceName] ?? this.materials.ground;
+      node.castShadow = CASTERS.has(node.name); node.receiveShadow = true;
     });
     scene.updateMatrixWorld(true);
     scene.traverse((node) => { node.matrixAutoUpdate = false; });

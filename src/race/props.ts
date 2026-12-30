@@ -74,9 +74,9 @@ export function createRaceProps(track: Track): THREE.Group {
     group.add(mesh);
     return mesh;
   };
-  const wall = instanced(blockGeometry(), new THREE.MeshLambertMaterial(), blocks), red = new THREE.Color(RED), white = new THREE.Color(WHITE);
+  const wall = instanced(blockGeometry(), new THREE.MeshStandardMaterial(), blocks), red = new THREE.Color(RED), white = new THREE.Color(WHITE);
   blocks.forEach((_, i) => wall.setColorAt(i, i % 2 ? white : red));
-  for (const side of ["left", "right"] as const) instanced(boardGeometry(), new THREE.MeshLambertMaterial({ map: chevrons(side === "right") }), boards[side]);
+  for (const side of ["left", "right"] as const) instanced(boardGeometry(), new THREE.MeshStandardMaterial({ map: chevrons(side === "right") }), boards[side]);
   group.add(startMarks(track), ...gantry(track));
   group.traverse((node) => { node.updateMatrix(); node.matrixAutoUpdate = false; });
   return group;
@@ -100,7 +100,7 @@ function startMarks(track: Track): THREE.Mesh {
   const geometry = new THREE.BufferGeometry();
   geometry.setIndex(index); geometry.setAttribute("position", new THREE.Float32BufferAttribute(position, 3)); geometry.setAttribute("color", new THREE.Float32BufferAttribute(color, 3));
   geometry.computeVertexNormals();
-  return new THREE.Mesh(geometry, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }));
+  return new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }));
 }
 
 /** Cổng bắc ngang vạch xuất phát, biển xanh chữ trắng như biển tên phố Hà Nội. */
@@ -108,7 +108,7 @@ function gantry(track: Track): THREE.Mesh[] {
   const [a, b] = track.gantry(GANTRY_GAP), { heading } = track.slot(0, 0), width = Math.hypot(b[0] - a[0], b[2] - a[2]), height = 1.3, top = 6;
   const boxes = [-1, 1].flatMap((side) => [new THREE.BoxGeometry(0.3, top, 0.3).translate(side * width / 2, top / 2, 0), new THREE.BoxGeometry(0.9, 0.25, 0.9).translate(side * width / 2, 0.12, 0)]);
   boxes.push(new THREE.BoxGeometry(width, 0.16, 0.16).translate(0, top - 0.08, 0), new THREE.BoxGeometry(width, 0.16, 0.16).translate(0, top - height - 0.24, 0));
-  const frame = new THREE.Mesh(mergeGeometries(boxes)!, new THREE.MeshLambertMaterial({ color: "#4a4f55" }));
+  const frame = new THREE.Mesh(mergeGeometries(boxes)!, new THREE.MeshStandardMaterial({ color: "#4a4f55" }));
   const texture = paint(2048, Math.round(2048 * height / width), (g) => {
     const { width: w, height: h } = g.canvas;
     g.fillStyle = BLUE; g.fillRect(0, 0, w, h);
@@ -119,7 +119,7 @@ function gantry(track: Track): THREE.Mesh[] {
     const cell = (h - 36) / 4;
     for (const from of [18, w - 18 - cell * 12]) for (let i = 0; i < 12; i += 1) for (let k = 0; k < 4; k += 1) { g.fillStyle = (i + k) % 2 ? WHITE : "#15181c"; g.fillRect(from + i * cell, 18 + k * cell, cell, cell); }
   });
-  const face = new THREE.PlaneGeometry(width - 0.3, height), banner = new THREE.Mesh(mergeGeometries([face.clone().translate(0, 0, 0.1), face.clone().rotateY(Math.PI).translate(0, 0, -0.1)])!, new THREE.MeshLambertMaterial({ map: texture }));
+  const face = new THREE.PlaneGeometry(width - 0.3, height), banner = new THREE.Mesh(mergeGeometries([face.clone().translate(0, 0, 0.1), face.clone().rotateY(Math.PI).translate(0, 0, -0.1)])!, new THREE.MeshStandardMaterial({ map: texture }));
   const [x, y, z] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
   frame.position.set(x, y, z); banner.position.set(x, y + top - height / 2 - 0.16, z);
   for (const mesh of [frame, banner]) mesh.rotation.y = heading;
