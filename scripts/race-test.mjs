@@ -130,8 +130,8 @@ async function rules() {
   // Quay đầu chạy ngược.
   await press("Escape", "ArrowDown", "Enter"); await running(); await settleFrom(3, Math.PI); await wait(300); await page.keyboard.down("KeyW"); await wait(2200); s = await race(); await shot("nguoc-chieu"); await page.keyboard.up("KeyW");
   check("Chạy ngược: có cảnh báo, không được checkpoint", s.wrongWay && count(s, "gate") === 0);
-  // Leo vỉa hè bên hồ.
-  await press("Escape", "ArrowDown", "Enter"); await running(); await settleFrom(2, 0.5, 45); await page.keyboard.down("KeyW"); await wait(900); await shot("ra-khoi-duong"); const off = await race(); await wait(3600); await page.keyboard.up("KeyW");
+  // Leo vỉa hè bên hồ, qua khe giữa hai gốc cây (từ GĐ4 cây có va chạm nên lao bừa là đâm cây).
+  await press("Escape", "ArrowDown", "Enter"); await running(); await settleFrom(12, 0.8, 45); await page.keyboard.down("KeyW"); await wait(900); await shot("ra-khoi-duong"); const off = await race(); await wait(3600); await page.keyboard.up("KeyW");
   s = await race(); check("Lao lên vỉa hè bờ hồ: cảnh báo rồi bị đưa về checkpoint", count(s, "return") >= 1 && s.events.some((e) => e.forced), `ngoài đường ${off.offRoad}, ${count(s, "cut")} lần cắt, ${count(s, "return")} lần kéo về`);
   // Đâm thẳng vào rào ở Phố Lê Thạch (mét 53, bên phải).
   await press("Escape", "ArrowDown", "Enter"); await running();

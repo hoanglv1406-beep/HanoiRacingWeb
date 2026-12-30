@@ -20,7 +20,7 @@ THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars
   }`);
 
 /** Lên cao thì lớp mù dưới chân mỏng dần, nhìn được xa hơn. */
-export const hazeAt = (fog: THREE.FogExp2, height: number): void => { fog.density = HAZE_DENSITY / (1 + Math.max(height - 10, 0) / 130); };
+export const hazeAt = (fog: THREE.FogExp2, height: number): void => { fog.density = HAZE_DENSITY / (1 + Math.max(height - 10, 0) / 260); };
 
 export const createFog = (): THREE.FogExp2 => new THREE.FogExp2(HAZE.getHex(), HAZE_DENSITY);
 
@@ -46,6 +46,8 @@ export function createSky(map: THREE.Texture): THREE.Mesh<THREE.BufferGeometry, 
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
         gl_FragColor.rgb = mix(gl_FragColor.rgb, haze, exp(-max(dir.y, 0.0) * 13.0));
+        // Dưới chân trời, ngoài mép map: thành phố xa chìm trong mù, sẫm và ấm hơn trời một chút.
+        gl_FragColor.rgb *= mix(vec3(1.0), vec3(0.93, 0.91, 0.885), smoothstep(0.0, -0.3, dir.y));
       }`,
   });
   const sky = new THREE.Mesh(new THREE.SphereGeometry(10, 32, 16), material);

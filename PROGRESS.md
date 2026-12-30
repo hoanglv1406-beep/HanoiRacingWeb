@@ -2,7 +2,7 @@
 
 Cập nhật: 2026-12-30
 
-**Đang ở:** GĐ3 xong cả phần A và B, tag `gd3-done`, chờ người dùng duyệt rồi mới sang GĐ4.
+**Đang ở:** GĐ4 phần A xong trên nhánh `gd4-hinh-anh`, chưa gộp vào `main`, chờ người dùng duyệt.
 
 | Giai đoạn | Trạng thái |
 | --- | --- |
@@ -10,8 +10,10 @@ Cập nhật: 2026-12-30
 | GĐ1 Map khối Hồ Gươm | Xong, đã duyệt 2026-12-29 |
 | GĐ2 Xe | Xong cả 3 xe, tag `gd2-done` |
 | GĐ3 phần A: luật đua, tính giờ, menu | Xong |
-| GĐ3 phần B: đua với AI | Xong, tag `gd3-done`, chờ duyệt |
-| GĐ4 đến GĐ6 | Chưa bắt đầu |
+| GĐ3 phần B: đua với AI | Xong, tag `gd3-done`, đã duyệt 2026-12-30 |
+| GĐ4 phần A: ánh sáng, mặt đường, cây, mặt hồ | Xong trên nhánh `gd4-hinh-anh`, chờ duyệt |
+| GĐ4 phần B: mặt tiền nhà, công trình, ban đêm, mưa | Chưa bắt đầu |
+| GĐ5, GĐ6 | Chưa bắt đầu |
 
 ## Máy
 - i5-12450H (8 nhân, 12 luồng), RAM 7,7 GB dùng được, Intel UHD + RTX 4050 Laptop 6 GB, ổ C trống 210 GB.
@@ -19,6 +21,34 @@ Cập nhật: 2026-12-30
 - Thư viện bản đồ Python (pyproj, shapely, rasterio, scipy, overturemaps...) đều có bản cài sẵn cho Python 3.14; đã cài vào `.venv`, danh sách ở `tools/map/requirements.txt`.
 
 - Chrome đã chạy mặc định trên RTX 4050 (người dùng đã đổi trong Windows Settings).
+
+## Kết quả GĐ4 phần A: ánh sáng, mặt đường, cây, mặt hồ
+FPS khi 6 xe thể thao bám sát, 1920x1080, RTX 4050, mỗi lượt 13 giây (`scripts/fps-race.mjs`):
+
+| Mức | FPS trung bình | 1% thấp từng lượt | Lượt vẽ | Tam giác | GPU mỗi khung |
+| --- | --- | --- | --- | --- | --- |
+| Thấp | 137 đến 144 | 52, 66, 120 | 230 | 0,79 triệu | chưa đo |
+| Vừa (mặc định) | 126 đến 144 | 71, 39, 71, 67, 86, 55 | 272 | 1,23 triệu | 2,7 ms |
+| Cao | 121 đến 138 | 65, 64, 38 | 284 | 1,38 triệu | 4,0 ms |
+
+- **1% thấp chưa chắc chắn trên 60 ở mọi lượt.** Mỗi mức có lượt tụt dưới 60. Lúc đo, chương trình khác trên máy chiếm nhiều CPU (tải chung 60 đến 80%); đo xen kẽ thì bản chưa có đồ họa cũng tụt còn 48,6 và trang trống còn 35,9. Trong các khung bị khựng game chỉ dùng 5 đến 8 ms. Nên đo lại khi đã tắt chương trình khác. Bản mới dư ít thời gian hơn bản cũ nên dễ lỡ nhịp hơn khi máy bận.
+- **Nguyên nhân khựng đã sửa:** biên dịch shader và chuẩn bị xe, cầu giữa cuộc đua (tới 250 ms); giờ làm hết trong lúc tải, có một cuộc đua thử chạy sau màn hình tải.
+- **Tải lần đầu:** 27,8 MB, trước là 12,2 MB. Thời gian tải trên máy này 18 đến 20 giây, trước là 12 giây.
+- **RAM:** 257 đến 263 MB sau 10 cuộc đua AI, không tăng dần. Chạy 3 vòng hồ: 332 đến 379 MB.
+- **Test cũ:** 140/140 đạt; 30/30 cuộc đua AI về đích đủ. `drive-test` và `race-test` đạt, trừ `doixe` (đổi xe không khựng quá 34 ms) lúc đạt lúc không: 3/5 lượt, khung khựng rơi ngẫu nhiên.
+- **Hai chỗ đã sửa trong test:** `tests/crash.ts` đo độ cao theo mặt cầu khi xe chạy lên cầu Chương Dương (trước đo theo nền đất dưới cầu); bài lao lên vỉa hè của `race-test.mjs luat` dời điểm xuất phát tới khe giữa hai gốc cây.
+- **Độ khó AI (mục 0):** bỏ qua vì chưa có số vòng trung bình của người dùng.
+
+### Ba lượt tự soi và sửa
+1. Khoang lái tối đen, mẩu lá đen lơ lửng, gốc cây lộ cạnh, dải mù ở chân trời.
+2. Khóm cỏ như con dấu, lệch màu thảm; đường gãy ở chân trời khi nhìn từ cao.
+3. Cỏ mọc lấn bó vỉa, lá quá rực, mức Thấp ẩn cây mà va chạm vẫn còn.
+
+### Còn giả, chưa sửa
+- Nhà vẫn là khối trơn: phần B.
+- Cành lớn dưới tán hơi trơ, ba dáng cây lặp lại khi nhìn cả hàng. Tán nhìn gần còn thấy mảng lá phẳng.
+- Nhà cửa không soi bóng xuống hồ, chỉ có trời, cây, kè, Tháp Rùa, cầu Thê Húc.
+- Bóng cây không đổ lên mặt nước.
 
 ## Kết quả GĐ3 phần B: đua với AI
 5 xe AI và người chơi, 3 vòng. 30 cuộc đua mô phỏng bằng đúng vật lý của game (`npm run races`, 2 phút), 10 cuộc mỗi độ khó, đủ ba loại xe và cả trộn xe.
@@ -213,5 +243,5 @@ Khoảng trống bằng 30 m nghĩa là tia đo chạy vào phố bên, không p
 
 ## Còn tồn đọng
 - Thiếu đê sông Hồng, chiều cao nhà là ước lượng: xem `DATA_GAPS.md`.
-- Xe chưa có bóng đổ thật (đang dùng bóng mờ dưới gầm), biển số để trống, ảnh phản chiếu trên sơn là cảnh giả lập: làm ở GĐ4.
+- Biển số xe để trống; ảnh phản chiếu trên sơn là trời thật nhưng dãy nhà giả lập.
 - Âm thanh mới có tiếng va và lốp rít tạm thời, chưa có tiếng máy: GĐ5.

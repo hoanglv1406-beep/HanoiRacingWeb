@@ -9,6 +9,9 @@ import type { Pose } from "./vehicle";
 const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0);
 const HALF_TURN = new THREE.Quaternion().setFromAxisAngle(Y, Math.PI);
 const ROLL_OVER = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.PI);
+/** Đồ trong khoang lái. Ngồi trong xe thì mắt quen với bóng râm, nên ánh sáng tán xạ trong khoang được nâng lên. */
+const CABIN = /^(Interior|Floormat|Trim|Dashboard|Mechanical|Panel|Plastic)/, CABIN_LIGHT = 3.2;
+
 /** Vô lăng quay nhiều hơn bánh xe. */
 const STEER_RATIO = 7;
 const MAX_LEAN = 0.09;
@@ -71,6 +74,7 @@ export class CarView {
   private readonly turn = new THREE.Quaternion();
   private readonly one = new THREE.Vector3(1, 1, 1);
 
+  private cabin: THREE.MeshStandardMaterial[] = [];
   /** Khối đơn giản đổ bóng thay cho cả xe, đội xe đối thủ dùng chung. */
   caster!: THREE.BufferGeometry;
 
@@ -78,7 +82,8 @@ export class CarView {
   static async load(url: string, textures: KTX2Loader, spec: CarSpec, environment: THREE.Texture): Promise<CarView> {
     const { scene } = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).setKTX2Loader(textures).loadAsync(url);
     scene.traverse((node) => { if (node instanceof THREE.Mesh) { (node.material as THREE.MeshStandardMaterial).envMap = environment; node.receiveShadow = true; } });
-    const view = new CarView(scene, spec);
+    const cabin = new Set<THREE.MeshStandardMaterial>(); scene.traverse((node) => { if (node instanceof THREE.Mesh && CABIN.test((node.material as THREE.Material).name)) cabin.add(node.material as THREE.MeshStandardMaterial); });
+    const view = new CarView(scene, spec); view.cabin = [...cabin];
     view.caster = await casterGeometry(view.parts(), spec);
     const caster = new THREE.Mesh(view.caster, casterMaterial()); caster.castShadow = true; caster.name = "khối bóng";
     view.root.add(caster);
@@ -222,6 +227,7 @@ export class CarView {
     this.steering.quaternion.copy(this.steerRest).multiply(this.turn.setFromAxisAngle(Y, pose.steer * STEER_RATIO));
     this.brakeLight.emissiveIntensity = state.braking ? 9 : 0.45;
     this.reverseLight.emissiveIntensity = state.gear === "R" ? 5 : 0.06;
+    for (const material of this.cabin) material.envMapIntensity = state.inside ? CABIN_LIGHT : 1;
     // Mỗi lần vẽ đồng hồ là một lần tải ảnh lên GPU: chỉ vẽ khi nhìn thấy, tối đa 20 lần mỗi giây.
     this.dashAge += dt;
     if (state.inside && this.dashAge > 0.05) { this.dashAge = 0; this.drawDash(state.kmh, state.rpm / spec.redline, state.gear); }

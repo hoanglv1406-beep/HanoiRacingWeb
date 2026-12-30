@@ -17,7 +17,7 @@ const FRAME = 13.6, FRAME_PIXELS = 512;
 /** Khóm cỏ cách nhau (m). */
 const GRASS_STEP = 0.36;
 /** Nền chỉ tải trong bán kính này quanh xe: xa hơn thì cây cũng ẩn, không để lơ lửng. */
-const REACH = 700, GRASS_HALF = 110;
+const REACH = 700, GRASS_HALF = 92;
 /** Lá không bóng: bỏ phần phản chiếu, nếu không mép tán ngả xám theo màu trời. */
 const MATTE = "#include <lights_physical_fragment>\nmaterial.specularColor = material.specularColorBlended = vec3(0.0); material.specularF90 = 0.0;";
 
@@ -54,7 +54,6 @@ export class Foliage {
   private readonly time = { value: 0 };
   private far = 90;
   private readonly cut = { value: 90 };
-  private readonly keep = { value: 1 };
   private readonly grassAt = { value: new THREE.Vector4(0, 0, 40, 0) };
   private readonly grass: THREE.InstancedMesh;
   /** Bật trong lúc tải: vẽ thử mọi thứ một lần để shader và ảnh nằm sẵn trên GPU, không khựng giữa cuộc đua. */
@@ -160,12 +159,12 @@ export class Foliage {
     geometry.setAttribute("cell", new THREE.InstancedBufferAttribute(new Float32Array(flat.cells), 1));
     const material = new THREE.MeshStandardMaterial({ map: target.texture, alphaTest: 0.4, alphaToCoverage: true, roughness: 0.8, envMapIntensity: 1.15 });
     material.onBeforeCompile = (shader) => {
-      Object.assign(shader.uniforms, { cut: this.cut, keep: this.keep, sunWay: { value: SUN } });
-      shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nattribute float cell; uniform float cut, keep; varying vec3 vRight, vToward; varying vec2 vSpot;")
+      Object.assign(shader.uniforms, { cut: this.cut, sunWay: { value: SUN } });
+      shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nattribute float cell; uniform float cut; varying vec3 vRight, vToward; varying vec2 vSpot;")
         .replace("#include <begin_vertex>", `
           vec3 root = instanceMatrix[3].xyz, toward = cameraPosition - root; float away = length(toward.xz); toward = normalize(vec3(toward.x, 0.0, toward.z));
           vRight = vec3(toward.z, 0.0, -toward.x); vToward = toward; vSpot = uv;
-          float shown = step(cut, away) * step(away, ${REACH}.0) * step(float(gl_InstanceID % 10), keep * 10.0 - 0.5);
+          float shown = step(cut, away) * step(away, ${REACH}.0);
           vec3 transformed = (vRight * position.x + vec3(0.0, position.y, 0.0)) * shown;`)
         .replace("#include <uv_vertex>", "#include <uv_vertex>\nvMapUv = vec2((uv.x + cell) / 3.0, uv.y);");
       shader.fragmentShader = shader.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vRight, vToward; varying vec2 vSpot; uniform vec3 sunWay;")
@@ -206,18 +205,21 @@ export class Foliage {
       const place = `
         vec2 cell = floor(grassAt.xy / ${GRASS_STEP}) + spot; vec3 luck = fract(sin(vec3(dot(cell, vec2(127.1, 311.7)), dot(cell, vec2(269.5, 183.3)), dot(cell, vec2(419.2, 371.9)))) * 43758.5453);
         vec2 at = (cell + luck.xy) * ${GRASS_STEP}, map2 = (at - lawnBox.xy) / lawnBox.zw; float far = distance(at, cameraPosition.xz);
-        float grows = map2.x > 0.0 && map2.y > 0.0 && map2.x < 1.0 && map2.y < 1.0 ? step(0.5, textureLod(lawn, map2, 0.0).r) : 0.0;
+        vec2 edge = vec2(0.6 / lawnBox.z, 0.0), side = vec2(0.0, 0.6 / lawnBox.w); // cách bó vỉa 0,6 m
+        float grows = map2.x > 0.0 && map2.y > 0.0 && map2.x < 1.0 && map2.y < 1.0 ? step(0.5, min(min(textureLod(lawn, map2 + edge, 0.0).r, textureLod(lawn, map2 - edge, 0.0).r), min(textureLod(lawn, map2 + side, 0.0).r, textureLod(lawn, map2 - side, 0.0).r))) : 0.0;
         // Ra xa thì thấp dần rồi hết, không thấy ranh giới.
-        float tall = grows * (0.10 + 0.11 * luck.x) * (1.0 - smoothstep(grassAt.z * 0.55, grassAt.z, far));
+        float tall = grows * (0.10 + 0.10 * luck.x) * (1.0 - smoothstep(grassAt.z * 0.55, grassAt.z, far));
         vec2 g = (at - terrainBox.xy) / terrainBox.z; ivec2 low = ivec2(floor(g)); vec2 part = fract(g);
         float floorY = mix(mix(texelFetch(heights, low, 0).r, texelFetch(heights, low + ivec2(1, 0), 0).r, part.x), mix(texelFetch(heights, low + ivec2(0, 1), 0).r, texelFetch(heights, low + ivec2(1, 1), 0).r, part.x), part.y) + 0.15;
-        float turn = luck.x * 6.2832; vec3 blade = vec3(position.x * cos(turn) - position.z * sin(turn), position.y, position.x * sin(turn) + position.z * cos(turn)) * vec3(0.24 + 0.14 * luck.y, 1.0, 0.24 + 0.14 * luck.y) * vec3(step(0.001, tall), tall, step(0.001, tall));
+        float turn = luck.x * 6.2832; vec3 blade = vec3(position.x * cos(turn) - position.z * sin(turn), position.y, position.x * sin(turn) + position.z * cos(turn)) * vec3(0.3 + 0.2 * luck.y, 1.0, 0.3 + 0.2 * luck.y) * vec3(step(0.001, tall), tall, step(0.001, tall));
         blade.x += position.y * 0.02 * sin(time * 2.0 + at.x * 0.7 + at.y * 0.4);
-        vec3 transformed = vec3(at.x, floorY, at.y) + blade; vKind = luck.z < 0.5 ? 0.0 : luck.z < 0.92 ? 3.0 : 1.0; vTone = 0.75 + 0.5 * luck.y;`;
-      shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nattribute vec2 spot; uniform vec4 grassAt, lawnBox; uniform vec3 terrainBox; uniform sampler2D lawn, heights; uniform float time; varying float vTone; float vKind;")
+        vec3 transformed = vec3(at.x, floorY, at.y) + blade; vKind = luck.z < 0.5 ? 0.0 : luck.z < 0.92 ? 3.0 : 1.0; vTone = 0.8 + 0.4 * luck.y; vRise = position.y;`;
+      shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nattribute vec2 spot; uniform vec4 grassAt, lawnBox; uniform vec3 terrainBox; uniform sampler2D lawn, heights; uniform float time; varying float vTone, vRise; float vKind;")
         .replace("#include <begin_vertex>", place).replace("#include <uv_vertex>", "").replace("#include <project_vertex>", "vMapUv = vec2((uv.x + vKind) / 4.0, 0.5 + (1.0 - uv.y) / 2.0);\nvec4 mvPosition = viewMatrix * vec4(transformed, 1.0); gl_Position = projectionMatrix * mvPosition;")
         .replace("#include <worldpos_vertex>", "vec4 worldPosition = vec4(transformed, 1.0);");
-      shader.fragmentShader = shader.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vTone;").replace("#include <color_fragment>", "diffuseColor.rgb *= vTone * vec3(1.15, 1.08, 0.8);")
+      shader.fragmentShader = shader.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vTone, vRise;").replace("#include <color_fragment>", `
+        // Cùng màu với thảm bên dưới, chỉ lấy đậm nhạt từ ảnh; gốc tan vào thảm nên không lộ từng khóm.
+        diffuseColor.rgb = vec3(0.118, 0.142, 0.047) * vTone * clamp(dot(diffuseColor.rgb, vec3(0.2, 0.7, 0.1)) / 0.105, 0.35, 1.9); diffuseColor.a *= smoothstep(0.02, 0.42, vRise);`)
         .replace("#include <normal_fragment_begin>", "vec3 normal = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz); vec3 nonPerturbedNormal = normal;").replace("#include <lights_physical_fragment>", MATTE);
     };
     material.customProgramCacheKey = () => "cỏ";
@@ -226,9 +228,9 @@ export class Foliage {
     return mesh;
   }
 
-  apply({ trees, treeNear, treeFar, small, shadowRange }: QualitySpec): void {
+  apply({ treeNear, treeFar, small, shadowRange }: QualitySpec): void {
     for (const pool of this.trees) { const [near, mid, casters] = pool.levels; Object.assign(near!, { from: 0, to: treeNear }); Object.assign(mid!, { from: treeNear, to: treeFar }); Object.assign(casters!, { from: 0, to: Math.min(treeFar * 1.3, shadowRange) }); }
-    this.cut.value = this.far = treeFar; this.keep.value = trees;
+    this.cut.value = this.far = treeFar;
     this.flowers.levels[0]!.to = small * FLOWER_RANGE_FACTOR;
     // Lưới cỏ đặt lệch về phía trước camera nên bán kính lưới chỉ cần hai phần ba tầm nhìn cỏ.
     const half = Math.min(Math.ceil(small * 0.46 / GRASS_STEP), GRASS_HALF); this.grassAt.value.z = half * GRASS_STEP / 0.66; this.grass.count = (half * 2) ** 2;
@@ -247,15 +249,15 @@ export class Foliage {
     const x = flat > 0.5 ? this.look.x / flat : 0, y = flat > 0.5 ? this.look.z / flat : 0;
     if (!this.warming && camera.position.distanceToSquared(this.last) < REFRESH * REFRESH && (x - this.view.x) ** 2 + (y - this.view.y) ** 2 < 0.02) return;
     this.last.copy(camera.position); this.view.set(x, y);
-    for (const pool of this.trees) this.refresh(pool, this.keep.value);
-    for (const pool of this.pools) this.refresh(pool, 1);
+    for (const pool of this.trees) this.refresh(pool);
+    for (const pool of this.pools) this.refresh(pool);
   }
 
-  private refresh({ x, z, count, matrices, tints, levels }: Pool, keep: number): void {
+  private refresh({ x, z, count, matrices, tints, levels }: Pool): void {
     const { x: cx, z: cz } = this.last, { x: vx, y: vz } = this.view, most = Math.max(...levels.map(({ to }) => to)), counts = levels.map(() => 0);
     for (let i = 0; i < count; i += 1) {
       const dx = x[i]! - cx, dz = z[i]! - cz, square = dx * dx + dz * dz;
-      if (square > most * most || i % 10 > keep * 10 - 0.5) continue;
+      if (square > most * most) continue;
       const seen = dx * vx + dz * vz > (vx || vz ? 0.36 : 0) * Math.sqrt(square) - 14;
       for (let k = 0; k < levels.length; k += 1) {
         const { from, to, around, meshes } = levels[k]!;

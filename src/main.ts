@@ -415,7 +415,11 @@ async function start(status: HTMLElement, help: HTMLElement, loading: HTMLElemen
   const rehearse = () => {
     if (rehearsal === "chờ") { rehearsal = "đang chạy"; say("Đang khởi động máy"); mode = "race"; startRace(); race!.takeOver(); return; }
     if (race && race.clock < REHEARSAL) return;
-    rehearsal = "xong"; foliage.warming = false; warm.removeFromParent(); log = []; hits = 0; falls = 0; enterMenu(); begin();
+    rehearsal = "xong"; foliage.warming = false; warm.removeFromParent();
+    // Vẽ thử cả ba xe một lần nữa trong đúng ánh sáng của mức đồ họa đang chọn, để lần đầu bấm V không khựng.
+    for (const each of views3d.values()) { each.visible = true; each.root.position.copy(view.root.position); }
+    renderer.render(scene, camera);
+    for (const each of views3d.values()) each.visible = each === view; log = []; hits = 0; falls = 0; enterMenu(); begin();
   };
   hud.visible = true; corner2d.hidden = false; raceHud.rehearse(); // nằm sau màn hình tải, xem vòng lặp vẽ
 

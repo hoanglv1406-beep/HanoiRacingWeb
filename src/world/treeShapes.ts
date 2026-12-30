@@ -68,7 +68,7 @@ export function buildTree(shape: Shape, seed: number): { near: TreeModel; mid: T
   const wood = [new Builder(), new Builder()] as const, leaf = [new Builder(), new Builder(), new Builder()] as const;
   const base = 0.026 * TREE_HEIGHT, fork = new THREE.Vector3(spread(0.35), shape.fork, spread(0.35)), bend = new THREE.Vector3(spread(0.3), shape.fork * 0.5, spread(0.3));
   const trunk = [new THREE.Vector3(0, -0.3, 0), new THREE.Vector3(0, 0.12, 0), new THREE.Vector3(bend.x * 0.3, 0.7, bend.z * 0.3), bend, fork];
-  wood[0].tube(trunk, [base * 2.1, base * 1.55, base * 1.08, base * 0.95, base * 0.92], 10); wood[1].tube(trunk, [base * 1.7, base * 1.3, base, base * 0.95, base * 0.9], 5);
+  wood[0].tube(trunk, [base * 2.1, base * 1.55, base * 1.08, base * 0.95, base * 0.92], 16); wood[1].tube(trunk, [base * 1.7, base * 1.3, base, base * 0.95, base * 0.9], 5);
 
   const blobs: { at: THREE.Vector3; r: number }[] = [], middle = new THREE.Vector3(fork.x, shape.middle, fork.z), turn = random() * 6;
   const curve = (a: THREE.Vector3, b: THREE.Vector3, sag: number, n: number) => Array.from({ length: n + 1 }, (_, i) => { const t = i / n; return new THREE.Vector3().lerpVectors(a, b, t).add(new THREE.Vector3(spread(0.14), Math.sin(t * Math.PI) * sag + spread(0.1), spread(0.14)).multiplyScalar(i && i < n ? 1 : 0)); });
