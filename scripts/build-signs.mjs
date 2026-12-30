@@ -2,7 +2,7 @@
 // Tên cửa hiệu là hư cấu, không dùng tên hay logo thương hiệu nào. Vẽ bằng Chrome vì cần dấu tiếng Việt đúng.
 // Dùng: node scripts/build-signs.mjs   Sau đó: node scripts/build-textures.mjs kit_c
 // Bố cục (điểm ảnh): 0-1280 bốn cột mười hàng biển ngang 512x128; 1280-1664 mười sáu biển dọc 128x384;
-// 1664-1792 bốn kiểu lan can 512x128; 1792-2048 tám ô 256: ba bạt sọc, bạt trơn, hai chậu cây, cờ, lồng sắt.
+// 1664-1792 bốn kiểu lan can 512x128; 1792-2048 tám ô 256: ba bạt sọc, bạt trơn, hai chậu cây, cờ (dưới cờ là ba chữ của Tháp Bút), lồng sắt.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { openChrome } from "./browser.mjs";
 
@@ -64,6 +64,8 @@ const draw = async (leafUrl) => {
   // Cờ, và lồng sắt ban công.
   g.fillStyle = "#c8201d"; g.fillRect(1536, y + 8, 256, 171); g.fillStyle = "#f7d417"; g.beginPath(); for (let i = 0; i < 10; i += 1) { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 20 : 52; g.lineTo(1664 + Math.cos(a) * r, y + 93 + Math.sin(a) * r); } g.fill();
   for (let i = 0; i < 9; i += 1) { bar(1792 + Math.min(i * 32, 250), y, 6, 256, "#8d9794"); bar(1792, y + Math.min(i * 32, 250), 256, 6, "#8d9794"); }
+  // Ba chữ khắc trên Tháp Bút, đọc từ trên xuống.
+  g.fillStyle = "#a3271c"; g.textAlign = "center"; g.textBaseline = "middle"; g.font = `700 70px "Noto Serif TC", "Microsoft JhengHei", "MingLiU", serif`; ["寫", "青", "天"].forEach((c, i) => g.fillText(c, 1536 + i * 77 + 38, 1971 + 41));
   return canvas.toDataURL("image/png");
 };
 mkdirSync("data/build/look", { recursive: true });

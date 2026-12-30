@@ -167,7 +167,7 @@ async function start(status: HTMLElement, help: HTMLElement, loading: HTMLElemen
   const fleets = new Map<string, Fleet>();
   for (const each of CARS) { const its = views3d.get(each.id)!; fleets.set(each.id, new Fleet(its, each.spec, RIVALS, each.id === "suv", await reduceParts(its.parts()))); }
   scene.add(props, ...ghosts.values(), ...[...fleets.values()].map((fleet) => fleet.group));
-  await part(tiles.loadLandmarks());
+  await part(tiles.loadMonuments());
 
   const camera = new THREE.PerspectiveCamera(60, 1, 0.3, 4000);
   const plan = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 2000);

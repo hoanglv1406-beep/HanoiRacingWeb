@@ -96,6 +96,14 @@ OSM không ghi kiểu nhà, màu tường, cửa hay biển hiệu. `tools/map/h
 - Tum, bồn nước, mái tôn, cục nóng, dây điện đặt ngẫu nhiên. Dây điện quanh hồ ngoài đời phần lớn đã hạ ngầm.
 - Tum và mái tôn cao hơn đỉnh khối nhà tới 2,7 m; chúng không có va chạm và không đổi chiều cao đã ghi.
 
+## Sáu công trình riêng (GĐ4 phần B)
+Vị trí, hướng, mặt bằng theo OSM; hoa văn và tỉ lệ từng phần nhìn ảnh mà dựng, không có bản vẽ đo.
+- **Bưu điện Hà Nội:** khối góc Đinh Tiên Hoàng - Đinh Lễ hiện cao 17,8 m, bằng dãy nhà 5 tầng liền kề trên OSM. Va chạm vẫn là khối cũ cao 7,2 m, xe không thấy khác biệt. Cột, bậc thềm, mái đua không có va chạm.
+- **Tràng Tiền Plaza:** OSM ghi 19 m, 6 tầng; ảnh cho thấy tầng trệt, ba tầng giữa và một tầng áp mái thụt vào nên dựng 5 tầng trong 19 m, chóp nhô tới 26 m. Khối đo đạc cũ đặt chóp nhầm ở góc tây nam, chỉ ảnh hưởng phần trên cao.
+- **Nhà hát Lớn:** mái khán phòng cao 34 m theo báo chí, trông cao hơn ảnh chụp chính diện; chưa có số đo tin cậy.
+- **Lầu Đắc Nguyệt:** OSM không vẽ, đặt sát đầu cầu phía đảo. **Đài Nghiên:** mặt bằng và cao 6 m theo OSM, dáng là phỏng đoán.
+- **Đền Ngọc Sơn:** chưa tách ba nếp nhà như ngoài đời, vẫn là một khối hai tầng mái theo mặt bằng OSM.
+
 ## Độ chính xác của chính OSM
 So 41 nhà lớn với footprint Microsoft vẽ từ ảnh vệ tinh: lệch trung vị 2,6 m; nhìn chung OSM nằm lệch khoảng 0,9 m về phía tây và 0,9 m về phía nam so với Microsoft. Đây là sai khác giữa hai nguồn, không biết nguồn nào đúng hơn. Các sai số trong báo cáo GĐ1 là so với OSM, chưa phải so với đo đạc thực địa.
 

@@ -90,7 +90,7 @@ export function createKitMaterial(t: HouseTextures, macro: THREE.Texture): THREE
   return patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, alphaToCoverage: true }), "chi tiết nhà", macro, {
     uniforms: { tKit: t.kit_c, tFacade: t.facade_c },
     vertexHead: "varying vec2 vPiece; flat varying float vKind;", vertexBody: "vPiece = uv; vKind = floor(color.a * 255.0 / 16.0);",
-    head: `uniform sampler2D tKit; varying vec2 vPiece; flat varying float vKind;${WALL}`,
+    head: `uniform sampler2D tKit, tFacade; varying vec2 vPiece; flat varying float vKind;${WALL}`,
     body: `
       diffuseColor.a = 1.0; vec3 along = alongOf(facing); vec2 at = abs(facing.y) > 0.6 ? vPlace.xz : vec2(dot(vPlace.xz, along.xz), vPlace.y);
       vec4 sheet = texture2D(tKit, vPiece);
@@ -99,6 +99,7 @@ export function createKitMaterial(t: HouseTextures, macro: THREE.Texture): THREE
       else if (vKind == 2.0) diffuseColor.rgb *= tileTone(vPiece, bump, along) * stoneTone(at);
       else if (vKind == 3.0) { diffuseColor.rgb *= sheetTone(vPiece, bump, along); rough = 0.5; }
       else if (vKind == 4.0) { diffuseColor.rgb *= stoneTone(at) * mix(1.0, 0.55, smoothstep(0.42, 0.72, texture2D(tMacro, vec2(at.x / 3.3, at.y / 19.0)).g)); }
+      else if (vKind == 9.0) { vec4 door = texture2D(tFacade, vPiece); diffuseColor.rgb = mix(diffuseColor.rgb * wallTone(at, 9.0, 1.4, 0.35), door.rgb, door.a); shine = door.a * smoothstep(0.13, 0.04, dot(door.rgb, vec3(0.3333))); rough = mix(0.85, 0.15, shine); }
       else if (vKind == 6.0) { rough = 0.1; shine = 1.0; }
       else { diffuseColor.rgb *= 0.92 + 0.16 * texture2D(tMacro, at / 2.0).g; rough = 0.62; }` });
 }

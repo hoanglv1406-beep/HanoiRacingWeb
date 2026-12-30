@@ -5,7 +5,7 @@ import type { KTX2Loader } from "three/examples/jsm/loaders/KTX2Loader.js";
  * Chất liệu mặt đất. Lưới của map không có UV: mọi ảnh đặt theo tọa độ thật (mét), đúng cỡ ngoài đời, khít qua ranh giới các ô.
  * Ảnh chi tiết có màu trung bình 0,5 và được nhân với màu của map, xem tools/look/surfaces.py.
  */
-export type SurfaceName = "road" | "sidewalk" | "ground" | "water" | "bridge" | "marking" | "building" | "landmark" | "kit";
+export type SurfaceName = "road" | "sidewalk" | "ground" | "water" | "bridge" | "marking" | "building" | "kit";
 export type SurfaceTextures = Record<"asphalt_c" | "asphalt_n" | "paving_c" | "paving_n" | "grass_c" | "grass_n" | "macro" | "decal_c" | "decal_n", THREE.Texture>;
 
 const TEXTURES = ["asphalt_c", "asphalt_n", "paving_c", "paving_n", "grass_c", "grass_n", "macro", "decal_c", "decal_n"] as const;
@@ -121,7 +121,7 @@ export function createSurfaces(t: SurfaceTextures, anisotropy: number, water: TH
       } else { vec3 tone; asphalt(vPlace.xz * 1.3, tone, bump, rough); diffuseColor.rgb *= mix(vec3(1.0), tone, 0.8); }` }),
     bridge: patch(plain(), "cầu", t.macro, { uniforms: {}, head: STONE, body: `
       diffuseColor.rgb *= stoneTone(abs(facing.y) > 0.5 ? vPlace.xz : vec2(vPlace.x + vPlace.z, vPlace.y));` }),
-    water, building, kit, landmark: plain(),
+    water, building, kit,
   };
 }
 

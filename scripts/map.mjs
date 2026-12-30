@@ -11,6 +11,9 @@ const steps = [
   [python, "-X", "utf8", "tools/map/houses.py"], // cần race_loop.json có sẵn trong repo để biết nhà nào sát tuyến
   [process.execPath, "scripts/compress-map.mjs"],
   [process.execPath, "scripts/decode-map.mjs"],
+  [python, "-X", "utf8", "tools/map/monuments.py"], // cần mặt đất đã giải nén
+  [process.execPath, "scripts/compress-map.mjs", "congtrinh"],
+  [process.execPath, "scripts/decode-map.mjs"],
   [python, "-X", "utf8", "tools/map/verify.py"],
   [python, "-X", "utf8", "tools/map/race_loop.py"],
   [python, "-X", "utf8", "tools/map/colliders.py"],

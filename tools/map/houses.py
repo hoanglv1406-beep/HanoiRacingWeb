@@ -22,6 +22,7 @@ from kit import ATLAS, AWNINGS, BLADES, CAGE, FLAG, METAL, PLASTER, POTS, RAILS,
 from mesh import triangulate
 
 NEAR = 45.0        # nhà cách tim tuyến đua dưới chừng này có phần nhô ra
+REPLACED = {"w704153620"}  # khối góc Bưu điện: hình do monuments.py dựng, va chạm vẫn là khối này
 KERB = 0.18        # nền nhà cao hơn mặt đất trung bình trước cửa
 # Ô trong bảng cửa (tools/look/facades.py), số chẵn; shader tự chọn biến thể lẻ.
 ALU, CAGED, BALCONY, MODERN, WOODEN, TRIPLE, SMALL, BLOCKS, SHUT, SHUT_BROWN, SHUT_TALL, SHUT_ARCH, FR, FR_ARCH, FR_DOOR, PANES, FINS, PANEL, RIBBON, SLOTS, G_BLUE, G_GREY, G_BRONZE, COMPOSITE, ROLL, ROLL_COLOR, SHOP, FOLD, PLANKS, ARCH_DOOR, ENTRANCE, BARRED = range(0, 64, 2)
@@ -49,7 +50,7 @@ LOOKS = {
 BAY = {"tube": (3.3, 3.8, 0.15), "old": (2.5, 3.4, 0.15), "villa": (3.0, 3.0, 0.55), "office": (3.4, 3.8, 0.35), "hotel": (3.3, 3.6, 0.3), "tower": (3.2, 3.9, 0.0), "temple": (3.0, 3.2, 0.3), "stone": (9, 9, 0)}
 # Nhà có tên: kiểu và cặp ô cửa cố định. Nhìn ảnh tham khảo để chọn, không phải số đo.
 NAMED = {"r16523383": ("office", (SLOTS, ENTRANCE), "#dcd8cc"), "w701605966": ("villa", (FR_DOOR, ARCH_DOOR), "#e9e2cf"), "w1504279087": ("villa", (FR, ARCH_DOOR), "#e3d3a6"), "w1190941789": ("office", (PANEL, SHOP), "#d8c39a"),
-         "w1219991538": ("stone", (PANES, 255), "#a99a82"), "w700853410": ("stone", (255, 255), "#a7a39a"), "w1220678563": ("stone", (255, 255), "#8f8b80")}
+         "w910882952": ("office", (SLOTS, BARRED), "#e0d0a8"), "w1219991538": ("stone", (PANES, 255), "#a99a82"), "w700853410": ("stone", (255, 255), "#a7a39a"), "w1220678563": ("stone", (255, 255), "#8f8b80")}
 
 
 def number_of(code: str) -> int:
@@ -73,10 +74,10 @@ def chains(poly, bend=10):
 
 
 def first_hit(start, rays, tree, skip=None):
-    """Khoảng cách từ đầu tia tới vật đầu tiên trong cây, vô cực nếu không chạm."""
+    """Khoảng cách từ đầu tia tới vật đầu tiên trong cây (vô cực nếu không chạm), và chỉ số vật đó (-1 nếu không có)."""
     i, j = tree.query(rays, predicate="intersects"); far = np.full(len(rays), np.inf)
     if skip is not None: keep = skip[i] != j; i, j = i[keep], j[keep]
-    np.minimum.at(far, i, shapely.distance(start[i], shapely.intersection(rays[i], tree.geometries[j]))); return far
+    d = shapely.distance(start[i], shapely.intersection(rays[i], tree.geometries[j])); order = np.argsort(-d); who = np.full(len(rays), -1); far[i[order]], who[i[order]] = d[order], j[order]; return far, who
 
 
 def clip(poly, point, normal, limit):
@@ -207,10 +208,12 @@ def prepare():
             owner.append(i); middle.append((line[k] + line[k + 1]) / 2); outward.append(w["out"])
     owner, middle, outward = np.array(owner), np.array(middle), np.array(outward)
     ray = lambda reach: shapely.linestrings(np.stack([middle + outward * 0.03, middle + outward * np.broadcast_to(reach, len(middle))[:, None]], 1)); start = shapely.points(middle + outward * 0.03)
-    road = first_hit(start, ray(40.0), roads); house = first_hit(start, ray(np.where(np.isfinite(road), road + 0.05, 3.0)), tree); k = 0  # chỉ cần biết có nhà nào chắn trước đường không
+    road, _ = first_hit(start, ray(40.0), roads); house, who = first_hit(start, ray(np.where(np.isfinite(road), road + 0.05, 3.0)), tree); k = 0  # chỉ cần biết có nhà nào chắn trước đường không
     for b in mass:
         for w in b["walls"]:
-            w["house"], w["road"] = float(house[k]), float(road[k]); w["kind"] = "party" if w["house"] < 0.8 else "front" if w["road"] < w["house"] else "back" if w["house"] > 2 else "slit"; k += 1
+            w["house"], w["road"] = float(house[k]), float(road[k]); w["kind"] = "party" if w["house"] < 0.8 else "front" if w["road"] < w["house"] else "back" if w["house"] > 2 else "slit"
+            if w["kind"] == "party" and who[k] >= 0 and b["top"] - mass[who[k]]["top"] > 5: w["kind"] = "court" if np.isfinite(w["road"]) else "back"  # nhô cao hơn nhà bên: phần lộ ra phải có cửa
+            k += 1
         usable = [w for w in b["walls"] if w["long"] > 1.6 and w["kind"] != "party"]
         if usable and not any(w["kind"] == "front" and w["long"] > 1.6 for w in usable): max(usable, key=lambda w: (w["kind"] == "back", w["long"]))["kind"] = "court"
         if not usable and b["away"] < NEAR and b["poly"].area > 10: max(b["walls"], key=lambda w: w["long"])["kind"] = "court"  # bốn bề sát vách nhưng cao hơn nhà bên
@@ -428,6 +431,7 @@ def string_wires(fronts, loop, more, rng):
 def main():
     begin = time.perf_counter(); mass, tree, loop = prepare(); changed, same = dress(mass, tree); print(f"[{time.perf_counter() - begin:5.1f}s] {len(mass)} khối, đổi kiểu {changed} nhà vì trùng nhà bên, còn {same} cặp trùng")
     walls, kits, more = defaultdict(Walls), defaultdict(Kit), Extras(); fronts = []
+    mass = [b for b in mass if b["id"] not in REPLACED]
     for b in mass: raise_house(b, walls[tile_of(b["poly"].centroid.x, b["poly"].centroid.y)])
     # Theo thứ tự dọc tuyến đua để biển hiệu không lặp gần nhau.
     near = sorted((b for b in mass if b["away"] < NEAR and not b["raised"]), key=lambda b: loop.project(b["poly"].centroid))

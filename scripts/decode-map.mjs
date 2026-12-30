@@ -1,5 +1,5 @@
 // Giải nén các GLB mà game tải thành mảng thô để tools/map/verify.py kiểm tra đúng thứ người chơi nhận được.
-import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { NodeIO } from "@gltf-transform/core";
 import { EXTMeshoptCompression, KHRMeshQuantization } from "@gltf-transform/extensions";
 import { MeshoptDecoder } from "meshoptimizer";
@@ -10,8 +10,9 @@ const io = new NodeIO()
   .registerDependencies({ "meshopt.decoder": MeshoptDecoder });
 
 const groups = new Map();
-for (const file of readdirSync("public/map/tiles")) {
-  const document = await io.read(`public/map/tiles/${file}`);
+// Khối va chạm của sáu công trình (node `landmark`) không gửi cho người chơi nữa, đọc từ bản thô.
+for (const file of [...readdirSync("public/map/tiles").map((name) => `public/map/tiles/${name}`), "data/build/tiles/landmarks.glb", ...(existsSync("public/map/monuments.glb") ? ["public/map/monuments.glb"] : [])]) {
+  const document = await io.read(file);
   for (const node of document.getRoot().listNodes()) {
     const [ox, oy, oz] = node.getTranslation();
     const list = groups.get(node.getName()) ?? [];

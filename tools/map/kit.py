@@ -9,12 +9,13 @@ from pathlib import Path
 import numpy as np
 
 # Mã chất liệu, chở trong kênh alpha của màu đỉnh (nhân 16).
-PLASTER, ATLAS, TILE, METAL, STONE, SMOOTH, GLASS, WIRE, GRASS = range(9)
+PLASTER, ATLAS, TILE, METAL, STONE, SMOOTH, GLASS, WIRE, GRASS, FACADE = range(10)
 # uv của từng mẫu trong kit_c (điểm ảnh, góc trên trái và cỡ), xem scripts/build-signs.mjs
 SIGNS = [((i % 4) * 512, i // 4 * 128, 512, 128) for i in range(40)]
 BLADES = [(i * 128, 1280, 128, 384) for i in range(16)]
 RAILS = [(i * 512, 1664, 512, 128) for i in range(4)]
 AWNINGS = [(i * 256, 1792, 256, 256) for i in range(4)]
+GLYPHS = [(1536 + i * 77, 1971, 77, 77) for i in range(3)]  # ba chữ trên Tháp Bút, từ trên xuống
 POTS, FLAG, CAGE = [(1024, 1792, 256, 256), (1280, 1792, 256, 256)], (1536, 1800, 256, 171), (1792, 1792, 256, 256)
 
 
