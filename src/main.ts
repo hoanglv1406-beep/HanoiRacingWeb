@@ -6,6 +6,8 @@ import { type GpuInfo, readGpu } from "./core/gpu";
 import { BarrierColliders } from "./race/barriers";
 import { ghostAt } from "./race/ghost";
 import { createRaceProps, UI_FONT } from "./race/props";
+import { type MeetingEvent, Race, RIVALS } from "./race/race";
+import { RacingLine } from "./race/racingLine";
 import { isStock, loadRecord } from "./race/records";
 import { TimeTrial, type TrialEvent } from "./race/timeTrial";
 import { type GridSlot, Track } from "./race/track";
@@ -13,12 +15,13 @@ import { Hud } from "./ui/hud";
 import { type GameMode, Menu, type Screen } from "./ui/menu";
 import { Minimap } from "./ui/minimap";
 import { RaceHud } from "./ui/raceHud";
-import { loadSettings, saveSettings } from "./ui/settings";
+import { loadSettings, saveSettings, type Settings } from "./ui/settings";
 import { TunePanel } from "./ui/tunePanel";
 import { Autopilot, pilotFor, type RaceLoop } from "./vehicle/autopilot";
 import { CARS, type CarModel } from "./vehicle/cars";
 import { CarView } from "./vehicle/carView";
 import { DriverInput } from "./vehicle/driverInput";
+import { Fleet, type FleetCar } from "./vehicle/fleet";
 import { type Controls, Pose, Vehicle } from "./vehicle/vehicle";
 import { CarAudio } from "./view/carAudio";
 import { CarEffects } from "./view/effects";
@@ -59,7 +62,8 @@ declare global {
       frames: FrameLog;
     };
     /** Cho scripts/race-test.mjs theo dõi menu và cuộc đua. */
-    __race?: { state(): RaceState; /** Chạy vật lý nhanh gấp mấy lần để thử cho mau. Đồng hồ đua đếm theo bước vật lý nên kết quả không đổi. */ speed: number; /** Cho vòng tự chạy được lập kỷ lục, để thử việc lưu kỷ lục. */ allowPilotRecord(): void };
+    __race?: { state(): RaceState; /** Chạy vật lý nhanh gấp mấy lần để thử cho mau. Đồng hồ đua đếm theo bước vật lý nên kết quả không đổi. */ speed: number; /** Cho vòng tự chạy được lập kỷ lục, để thử việc lưu kỷ lục. */ allowPilotRecord(): void;
+      /** Đua với AI: giao xe người chơi cho máy lái, và đặt nhanh lựa chọn trong menu. */ pilot(): void; choose(level: Settings["level"], mixed: boolean): void };
   }
 }
 
@@ -80,7 +84,9 @@ export interface RaceState {
   mode: "menu" | GameMode; paused: boolean; screen: Screen | null; running: boolean;
   lap: number; next: number; gates: number; lapTime: number; wrongWay: boolean; offRoad: boolean; clean: boolean; best: number | null; ghost: boolean;
   /** Mọi sự kiện từ lúc vào đua hoặc chạy lại. */
-  events: TrialEvent[]; barriers: boolean; sound: string; /** Lưới GPU đang giữ, và lưới còn dùng trong cảnh. GPU giữ nhiều hơn là rò. */ geometries: number; alive: number; textures: number; programs: number;
+  events: (TrialEvent | Omit<MeetingEvent, "who">)[]; barriers: boolean; sound: string; /** Lưới GPU đang giữ, và lưới còn dùng trong cảnh. GPU giữ nhiều hơn là rò. */ geometries: number; alive: number; textures: number; programs: number;
+  /** Đua với AI: từng xe theo thứ hạng, null nếu không đua. */
+  race: { clock: number; done: boolean; bodies: number; cars: { name: string; car: string; you: boolean; place: number; progress: number; finish: number | null; fine: number; laps: number[]; resets: number; x: number; y: number; z: number; kmh: number }[] } | null;
 }
 
 const SKY = "#b9cad6";
@@ -138,7 +144,9 @@ async function start(status: HTMLElement, help: HTMLElement, loading: HTMLElemen
   for (const each of views3d.values()) scene.add(each.root, each.shadow);
   const track = new Track(loop, graph), props = createRaceProps(track), barriers = new BarrierColliders(world, track);
   const ghosts = new Map(CARS.map(({ id, spec: base }) => [id, views3d.get(id)!.createGhost(base)]));
-  scene.add(props, ...ghosts.values());
+  /** Hình các xe đối thủ, mỗi loại xe một đội. */
+  const fleets = new Map(CARS.map((each) => [each.id, new Fleet(views3d.get(each.id)!, each.spec, RIVALS, each.id === "suv")]));
+  scene.add(props, ...ghosts.values(), ...[...fleets.values()].map((fleet) => fleet.group));
   await part(tiles.loadLandmarks());
 
   const camera = new THREE.PerspectiveCamera(60, 1, 0.3, 4000);
@@ -153,6 +161,9 @@ async function start(status: HTMLElement, help: HTMLElement, loading: HTMLElemen
   part(Promise.resolve());
   for (const each of views3d.values()) each.visible = each === view;
   for (const ghost of ghosts.values()) ghost.visible = false;
+  for (const fleet of fleets.values()) fleet.group.visible = false;
+  // Đường chạy của AI tính một lần cho mỗi loại xe, kể cả hai làn vượt.
+  const lines = new Map(CARS.map((each) => { const line = new RacingLine(track, each.spec); line.lane(1); line.lane(-1); return [each.id, line]; }));
   let planHalf = 0;
   const fly = new FlyCamera(camera, renderer.domElement);
   const ground = (x: number, z: number) => groundHeight(manifest, x, z);
@@ -176,7 +187,11 @@ async function start(status: HTMLElement, help: HTMLElement, loading: HTMLElemen
   let pilot = new Autopilot(loop, pilotFor(spec));
   const settings = loadSettings(localStorage);
   /** Đang ở menu, chạy tự do hay tính giờ. `trial` chỉ có khi tính giờ. */
-  let mode: "menu" | GameMode = "menu", paused = false, trial: TimeTrial | null = null, log: TrialEvent[] = [], spinning = 0.9;
+  let mode: "menu" | GameMode = "menu", paused = false, trial: TimeTrial | null = null, log: RaceState["events"] = [], spinning = 0.9;
+  /** Cuộc đua với AI, hình của các đối thủ, và số giây còn chờ trước khi hiện bảng kết quả. */
+  let race: Race | null = null, rivals: (FleetCar & { id: string; name: string })[] = [], verdict = Infinity;
+  /** Trong cuộc đua này có lúc nào xe bị chỉnh thông số không. */
+  let tuned = false;
   let driving = true, piloting = false, onGround = false, stepMs = 0, falls = 0, hits = 0;
 
   const corner = new THREE.Vector3();
@@ -231,6 +246,7 @@ async function start(status: HTMLElement, help: HTMLElement, loading: HTMLElemen
     const { x, z } = car.current.position;
     pilot.start(x, z);
     const [lx, , lz] = loop.points[pilot.s]!;
+    if (race) { race.takeOver(); return; }
     if (trial) trial.piloted = true; else if (Math.hypot(lx - x, lz - z) > 6) placeOnLoop(pilot.s);
   };
   const setDriving = (on: boolean) => {
@@ -247,25 +263,33 @@ async function start(status: HTMLElement, help: HTMLElement, loading: HTMLElemen
   // ---- chế độ chơi
   /** Rào chắn, vạch và cổng xuất phát chỉ có khi đua. */
   const dressTrack = (on: boolean) => { props.visible = on; barriers.enabled = on; };
-  const showHud = (on: boolean) => { hud.visible = on; corner2d.hidden = !on; raceHud.visible = on && trial !== null; };
+  const showHud = (on: boolean) => { hud.visible = on; corner2d.hidden = !on; raceHud.show(!on ? null : trial ? "trial" : race ? "race" : null); };
   const hideGhosts = () => { for (const ghost of ghosts.values()) ghost.visible = false; };
+  const endRace = () => { race?.dispose(); race = null; rivals = []; verdict = Infinity; tuned = false; colliders.pin([]); for (const fleet of fleets.values()) fleet.group.visible = false; for (let i = 1; i <= RIVALS; i += 1) effects.lift(i); };
+  /** Một cuộc đua mới: xe đối thủ mới, xáo lại thứ tự và tính cách. */
+  const startRace = () => {
+    endRace(); colliders.pin(loop.points.filter((_, i) => i % 20 === 0).map(([x, , z]) => ({ x, z })));
+    race = new Race(track, world, car, model, CARS, (each) => lines.get(each.id)!, { level: settings.level, mixed: settings.mixed });
+    rivals = race.racers.filter(({ you }) => !you).map((racer) => ({ id: racer.model.id, name: racer.name, car: racer.car, color: new THREE.Color(racer.color), pose: new Pose() }));
+    settle();
+  };
   const enterMenu = () => {
-    setDriving(true); mode = "menu"; paused = false; trial = null; piloting = false; panel.close(); hideGhosts();
+    endRace(); setDriving(true); mode = "menu"; paused = false; trial = null; piloting = false; panel.close(); hideGhosts();
     dressTrack(true); placeAt(track.grid[0]!); showHud(false); reframe(); menu.show("main");
   };
   const restart = () => {
     paused = false; piloting = false; log = []; raceHud.clear(); setDriving(true);
-    if (trial) { placeAt(trial.start); trial.restart(); } else placeOnLoop(0);
+    if (trial) { placeAt(trial.start); trial.restart(); } else if (mode === "race") startRace(); else placeOnLoop(0);
     // Yêu cầu tải các ô quanh chỗ xuất phát ngay, để đếm ngược chờ đúng lúc map đã đủ.
     tiles.update(car.current.position.x, car.current.position.z);
   };
   const play = (next: GameMode) => {
     const current = model;
     mode = next; trial = next === "trial" ? new TimeTrial(track, localStorage, current.id, () => isStock(spec, current.spec)) : null;
-    dressTrack(trial !== null); menu.hide(); input.settle(); showHud(true); reframe(); restart();
-    if (!trial) hud.say("Chạy tự do. Nhấn Esc để mở menu, F để bay ngắm phố");
+    dressTrack(next !== "free"); menu.hide(); input.settle(); reframe(); restart(); showHud(true);
+    if (next === "free") hud.say("Chạy tự do. Nhấn Esc để mở menu, F để bay ngắm phố");
   };
-  const pause = () => { if (mode === "menu" || paused) return; paused = true; document.exitPointerLock(); menu.show("pause"); menu.settle(); };
+  const pause = () => { if (mode === "menu" || menu.open) return; paused = true; document.exitPointerLock(); menu.show("pause"); menu.settle(); };
   const resume = () => { paused = false; menu.hide(); input.settle(); };
   const applySettings = () => { audio.level = settings.volume; chase.shakeLevel = settings.shake; };
   const menu = new Menu(document.body, {
@@ -273,28 +297,40 @@ async function start(status: HTMLElement, help: HTMLElement, loading: HTMLElemen
     record: (id) => loadRecord(localStorage, id, track.gates.length), settings: () => { applySettings(); saveSettings(localStorage, settings); },
   }, settings);
   applySettings();
-  // Rời tab lúc đang tính giờ thì tạm dừng, quay lại không bị mất vòng.
-  document.addEventListener("visibilitychange", () => { if (document.hidden && trial) pause(); });
+  // Rời tab lúc đang đua thì tạm dừng, quay lại không bị mất vòng.
+  document.addEventListener("visibilitychange", () => { if (document.hidden && (trial || race)) pause(); });
   document.querySelector<HTMLButtonElement>("#credit")!.addEventListener("click", ({ currentTarget }) => {
     (currentTarget as HTMLButtonElement).blur(); // để phím Space không bấm lại nút này
     document.exitPointerLock();
-    if (trial) pause();
+    if (trial || race) pause();
     document.querySelector<HTMLDialogElement>("#credits")!.showModal();
   });
   /** Việc của trọng tài: đặt lại xe ngay trong bước vật lý, còn lại đưa lên màn hình. */
-  const referee = (race: TimeTrial) => {
-    for (const event of race.events) {
+  const referee = (trial: TimeTrial) => {
+    for (const event of trial.events) {
       if (event.kind === "return") { placeAt(event.spot); }
       if (event.kind === "count" || event.kind === "go") audio.beep(event.kind === "go");
       raceHud.event(event); log.push(event);
     }
+    trial.events.length = 0;
+  };
+  /** Như trên, cho Đua với AI. Xe đã được `Race` đặt lại, ở đây chỉ lo hình và tiếng. */
+  const announce = (race: Race) => {
+    for (const event of race.events) {
+      if (event.kind === "return") { if (event.who.you) settle(); else effects.lift(race.racers.indexOf(event.who) + 1); }
+      if (event.kind === "count" || event.kind === "go") audio.beep(event.kind === "go");
+      if (event.kind === "finish") { if (event.who.you) verdict = 2.6; else if (verdict <= 0) menu.showResults(race, tuned); }
+      raceHud.meeting(event);
+      if (!("who" in event)) log.push(event); else if (event.who.you) { const { who: _, ...rest } = event; log.push(rest); }
+    }
     race.events.length = 0;
   };
+  const giveUp = () => { if (trial) { trial.giveUp(); referee(trial); } else if (race) { race.giveUp(); announce(race); } };
 
   const input = new DriverInput((action) => {
     if (action === "pause") { pause(); return; }
-    if (trial) {
-      if (action === "reset") { trial.giveUp(); referee(trial); }
+    if (trial || race) {
+      if (action === "reset") giveUp();
       else if (action === "camera") hud.say(`Camera: ${chase.next()}`);
       return;
     }
@@ -304,7 +340,7 @@ async function start(status: HTMLElement, help: HTMLElement, loading: HTMLElemen
     else if (driving) hud.say(`Camera: ${chase.next()}`);
   });
   const panel = new TunePanel(document.body, model, spec, () => car.applySpec(), [
-    ["Tự chạy quanh hồ (bật/tắt)", () => { if (mode === "menu") return; setPiloting(!piloting); hud.say(piloting ? "Xe tự chạy, nhấn phím ga để giành lái" : "Bạn đang lái"); }],
+    ["Tự chạy quanh hồ (bật/tắt)", () => { if (mode === "menu") return; if (race) { hud.say("Đua với AI thì phải tự lái"); return; } setPiloting(!piloting); hud.say(piloting ? "Xe tự chạy, nhấn phím ga để giành lái" : "Bạn đang lái"); }],
   ]);
   help.textContent = HELP_FLY;
   fly.enabled = false;
@@ -381,12 +417,15 @@ async function start(status: HTMLElement, help: HTMLElement, loading: HTMLElemen
   window.__race = {
     speed: 1,
     allowPilotRecord: () => { if (trial) trial.piloted = false; },
-    state: () => ({
-      mode, paused, screen: menu.open ? menu.screen ?? null : null, running: trial?.running ?? false,
-      lap: trial?.tracker.lap ?? 0, next: trial?.tracker.next ?? 0, gates: track.gates.length, lapTime: trial?.tracker.lapTime ?? 0, wrongWay: trial?.tracker.wrongWay ?? false, offRoad: trial?.tracker.offRoad ?? false, clean: trial?.tracker.clean ?? true,
+    pilot: () => { race?.takeOver(); },
+    choose: (level, mixed) => { settings.level = level; settings.mixed = mixed; },
+    state: () => { const tracker = trial?.tracker ?? race?.you.tracker; return {
+      mode, paused, screen: menu.open ? menu.screen ?? null : null, running: trial?.running ?? race?.running ?? false,
+      lap: tracker?.lap ?? 0, next: tracker?.next ?? 0, gates: track.gates.length, lapTime: tracker?.lapTime ?? 0, wrongWay: tracker?.wrongWay ?? false, offRoad: tracker?.offRoad ?? false, clean: tracker?.clean ?? true,
       best: trial?.best?.time ?? null, ghost: ghosts.get(model.id)!.visible, events: log, barriers: props.visible, sound: audio.state,
       geometries: renderer.info.memory.geometries, alive: aliveGeometries(), textures: renderer.info.memory.textures, programs: renderer.info.programs?.length ?? 0,
-    }),
+      race: race && { clock: race.clock, done: race.done, bodies: world.bodies.len(), cars: race.order.map((r) => ({ name: r.name, car: r.model.id, you: r.you, place: r.place, progress: r.progress, finish: r.finish, fine: r.fine, laps: r.laps, resets: r.resets, ...r.car.current.position, kmh: r.car.kmh })) },
+    }; },
   };
 
   function stream(): void {
@@ -398,12 +437,20 @@ async function start(status: HTMLElement, help: HTMLElement, loading: HTMLElemen
   const advance = createFixedStep(() => {
     const begin = performance.now(), { x, y, z } = car.current.position;
     frames.time("ground", () => colliders.update(x, z));
-    onGround = colliders.ready(x, z);
+    // Đua với AI cần va chạm của cả vòng đua, vì xe đối thủ chạy khắp nơi.
+    onGround = colliders.ready(x, z) && (!race || (colliders.pinnedReady && (race.running || tiles.idle)));
     // Mặt đường dưới xe chưa tải xong thì giữ xe đứng yên, không cho rơi.
     if (onGround) {
       const { controls } = input;
       if (piloting && (controls.throttle > 0 || controls.brake > 0)) { piloting = false; hud.say("Bạn đang lái"); }
-      frames.time("physics", () => {
+      if (race) {
+        const meeting = race;
+        frames.time("physics", () => { meeting.drive(STEP, controls); world.step(); meeting.step(STEP); });
+        rivals.forEach((rival, i) => effects.trace(rival.car, i + 1));
+        announce(meeting);
+        tuned ||= !isStock(spec, model.spec);
+        if (verdict > 0 && (verdict -= STEP) <= 0) { menu.showResults(meeting, tuned); raceHud.clear(); menu.show("results"); menu.settle(); document.exitPointerLock(); }
+      } else frames.time("physics", () => {
         const parked = mode === "menu" || (trial !== null && !trial.running);
         car.step(STEP, parked ? PARKED : piloting ? pilot.update(car) : controls);
         world.step();
@@ -413,7 +460,7 @@ async function start(status: HTMLElement, help: HTMLElement, loading: HTMLElemen
       // Đồng hồ chỉ chạy khi map quanh xe đã đủ, nên tải chậm không ăn mất giây nào.
       if (trial && (trial.running || tiles.idle)) { trial.step(STEP, car); referee(trial); }
     }
-    if (y < ground(x, z) - 4) { falls += 1; if (trial?.running) { trial.giveUp(); referee(trial); } else resetCar(); }
+    if (y < ground(x, z) - 4) { falls += 1; if (trial?.running || (race?.running && race.you.finish === null)) giveUp(); else resetCar(); }
     stepMs = Math.max(stepMs * 0.995, performance.now() - begin);
     smoke.steps += 1;
   });
@@ -435,9 +482,9 @@ async function start(status: HTMLElement, help: HTMLElement, loading: HTMLElemen
   };
   const updateGauges = () => {
     hud.update(car.kmh, car.drivetrain.label, car.drivetrain.rpm, spec.redline);
-    if (trial) raceHud.update(trial);
+    if (trial) raceHud.update(trial); else if (race) raceHud.updateRace(race);
     const { x, z } = view.root.position, shown = ghosts.get(model.id)!;
-    minimap.draw(trial !== null, { x, z, heading: car.heading }, shown.visible ? { x: shown.position.x, z: shown.position.z, heading: 0 } : null);
+    minimap.draw(trial !== null || race !== null, { x, z, heading: car.heading }, shown.visible ? { x: shown.position.x, z: shown.position.z, heading: 0 } : null, race?.racers.filter(({ you }) => !you).map(({ car: { current: { position } }, color }) => ({ x: position.x, z: position.z, color })));
   };
 
   let last = performance.now(), sinceStream = 1, sinceHud = 0, sinceGauge = 1, hudFrames = 0, waiting = true;
@@ -447,15 +494,24 @@ async function start(status: HTMLElement, help: HTMLElement, loading: HTMLElemen
     if (menu.open) menu.poll(now); else input.poll(driving);
     const moving = paused ? 0 : dt;
     for (let i = 1; i < window.__race!.speed; i += 1) advance(moving);
-    pose.blend(car.previous, car.current, advance(moving));
+    const share = advance(moving);
+    pose.blend(car.previous, car.current, share);
+    for (const rival of rivals) rival.pose.blend(rival.car.previous, rival.car.current, share);
+    const bumped = car.events.some(({ kind }) => kind === "car");
     for (const event of car.events) {
       effects.hit(event, car); audio.hit(event);
       if (!driving || mode === "menu") continue;
-      const strength = event.kind === "wall" ? event.force / 11 : event.kind === "kerb" ? event.force / 6 : 0.12;
-      chase.shake(strength); input.rumble(strength * settings.shake, event.kind === "wall" ? 260 : 90);
+      const strength = event.kind === "wall" || event.kind === "car" ? event.force / 11 : event.kind === "kerb" ? event.force / 6 : 0.12;
+      chase.shake(strength); input.rumble(strength * settings.shake, event.kind === "wall" || event.kind === "car" ? 260 : 90);
+    }
+    for (const { car: other } of rivals) {
+      const near = 1 / (1 + other.current.position.distanceToSquared(car.current.position) / 150);
+      // Hai xe chạm nhau thì cả hai cùng báo: tiếng va với xe mình chỉ kêu một lần.
+      for (const event of other.events) { effects.hit(event, other); if (near > 0.04 && !(bumped && event.kind === "car")) audio.hit(event, near * 0.95); }
+      other.events.length = 0;
     }
     hits += car.events.length; car.events.length = 0;
-    frames.time("effects", () => effects.update(moving, car, window.innerHeight * renderer.getPixelRatio() / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)))));
+    frames.time("effects", () => effects.update(moving, race ? race.racers.map((racer) => racer.car) : [car], window.innerHeight * renderer.getPixelRatio() / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)))));
     audio.update(dt, car, driving && !paused && mode !== "menu");
     frames.time("view", () => view.update(dt, contactPoints, pose, spec, car.restLength, { braking: car.braking, inside: driving && mode !== "menu" && chase.mode === 2, kmh: car.kmh, rpm: car.drivetrain.rpm, gear: car.drivetrain.label }));
     updateGhost();
@@ -467,6 +523,7 @@ async function start(status: HTMLElement, help: HTMLElement, loading: HTMLElemen
       if ((sinceGauge += dt) > 0.05) { sinceGauge = 0; frames.time("hud", updateGauges); }
     }
     else if (!planHalf && !paused) fly.update(dt, (x, z) => ground(x, z) + 1.2);
+    if (race) frames.time("view", () => { for (const [id, fleet] of fleets) fleet.update(rivals.filter((rival) => rival.id === id), camera); });
     sinceStream += dt; sinceHud += dt; hudFrames += 1;
     if (sinceStream > 0.1) { sinceStream = 0; frames.time("stream", stream); }
     frames.time("render", () => renderer.render(scene, planHalf ? plan : camera));

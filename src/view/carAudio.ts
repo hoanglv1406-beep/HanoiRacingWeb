@@ -53,20 +53,22 @@ export class CarAudio {
     tone.connect(gain).connect(this.master); tone.start(now); tone.stop(now + long);
   }
 
-  hit({ kind, force }: CarEvent): void {
+  /** @param near 1 là ngay tại xe mình, nhỏ dần khi cú va ở xa. */
+  hit({ kind, force }: CarEvent, near = 1): void {
     const { context } = this;
     if (!context) return;
-    if (kind === "scrape") { this.scraping = 0.12; return; }
-    const now = context.currentTime, loud = kind === "wall" ? Math.min(force / 9, 1) : Math.min(force / 5, 0.6);
+    if (kind === "scrape") { if (near === 1) this.scraping = 0.12; return; }
+    const hard = kind === "wall" || kind === "car";
+    const now = context.currentTime, loud = (hard ? Math.min(force / (kind === "car" ? 7 : 9), 1) : Math.min(force / 5, 0.6)) * near;
     if (now - this.lastHit < 0.05 || loud < 0.05) return;
     this.lastHit = now;
-    const long = kind === "wall" ? 0.16 + loud * 0.3 : 0.14;
+    const long = hard ? 0.16 + loud * 0.3 : 0.14;
     const burst = context.createBufferSource(), filter = context.createBiquadFilter(), gain = context.createGain();
-    burst.buffer = this.noise; filter.type = "lowpass"; filter.frequency.value = kind === "wall" ? 500 + loud * 2600 : 380;
+    burst.buffer = this.noise; filter.type = "lowpass"; filter.frequency.value = hard ? (kind === "car" ? 800 : 500) + loud * 2600 : 380;
     gain.gain.setValueAtTime(loud, now); gain.gain.exponentialRampToValueAtTime(0.001, now + long);
     burst.connect(filter).connect(gain).connect(this.master); burst.start(now, Math.random()); burst.stop(now + long);
     const thump = context.createOscillator(), body = context.createGain();
-    thump.frequency.setValueAtTime(kind === "wall" ? 110 : 85, now); thump.frequency.exponentialRampToValueAtTime(38, now + long);
+    thump.frequency.setValueAtTime(hard ? 110 : 85, now); thump.frequency.exponentialRampToValueAtTime(38, now + long);
     body.gain.setValueAtTime(loud * 0.9, now); body.gain.exponentialRampToValueAtTime(0.001, now + long);
     thump.connect(body).connect(this.master); thump.start(now); thump.stop(now + long);
   }

@@ -1,5 +1,4 @@
-import { AiDriver, SKILLS, type Temper } from "../src/race/aiDriver";
-
+import { AiDriver, type Skill, type Temper } from "../src/race/aiDriver";
 import type { Race } from "../src/race/race";
 import { type Controls, NO_INPUT } from "../src/vehicle/vehicle";
 import { lineOf } from "./raceRun";
@@ -12,12 +11,14 @@ export const PLAYERS = {
   regular: { skill: { grip: 0.68, brake: 0.55, nerve: 0.75, stray: 0.5, mistakes: 1, ease: 0 }, delay: 0.07 },
   /** Chạy tốt: gần hết sức bám, hiếm khi sai. */
   expert: { skill: { grip: 0.88, brake: 0.82, nerve: 1, stray: 0.2, mistakes: 0.2, ease: 0 }, delay: 0.03 },
-} satisfies Record<string, { skill: (typeof SKILLS)["easy"]; delay: number }>;
+  /** Chạy tốt như trên nhưng bằng tay cầm: ga, phanh, lái chỉnh được từng chút, không phải nhấp phím. */
+  pad: { skill: { grip: 0.88, brake: 0.82, nerve: 1, stray: 0.2, mistakes: 0.2, ease: 0 }, delay: 0.03, analog: true },
+} satisfies Record<string, { skill: Skill; delay: number; analog?: boolean }>;
 export type Player = keyof typeof PLAYERS;
-const EVEN: Temper = { name: "Bạn", trait: "", grip: 1, brake: 1, stray: 1, mistakes: 1, gap: 0.25, bold: 0.6, react: 0.2 };
+const EVEN: Temper = { name: "Bạn", trait: "", color: "#ffffff", grip: 1, brake: 1, stray: 1, mistakes: 1, gap: 0.25, bold: 0.6, react: 0.2 };
 
 export function keyPlayer(kind: Player, random: () => number): (race: Race) => Controls {
-  const { skill, delay } = PLAYERS[kind], keys: Controls = { ...NO_INPUT }, seen: Controls[] = [];
+  const { skill, delay, analog }: { skill: Skill; delay: number; analog?: boolean } = PLAYERS[kind], keys: Controls = { ...NO_INPUT }, seen: Controls[] = [];
   let mind: AiDriver | null = null, t = 0, next = 0, owed = 0, gas = 0, stop = 0, resets = 0;
   return (race) => {
     const { you } = race;
@@ -28,6 +29,7 @@ export function keyPlayer(kind: Player, random: () => number): (race: Race) => C
     if (mind.stuck) { race.giveUp(); mind.restart(you.progress); }
     t += 1 / 60;
     if (seen.length > delay * 60 + 1) seen.shift();
+    if (analog) return seen[0]!;
     if (t < next) return keys;
     next = t + 1 / 12;
     // Muốn bẻ nửa lái thì nhấp phím một nửa thời gian, như người chơi vẫn làm.

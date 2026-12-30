@@ -1,10 +1,12 @@
+import { LEVELS } from "../race/aiDriver";
 import { clockText } from "../race/format";
+import { RACE_LAPS, type Race, RIVALS } from "../race/race";
 import type { LapRecord } from "../race/records";
 import { CARS, type CarModel } from "../vehicle/cars";
 import type { Settings } from "./settings";
 
-export type GameMode = "trial" | "free";
-export type Screen = "main" | "car" | "settings" | "keys" | "pause";
+export type GameMode = "trial" | "free" | "race";
+export type Screen = "main" | "car" | "settings" | "keys" | "pause" | "results";
 
 export interface MenuHooks {
   play(mode: GameMode): void;
@@ -16,10 +18,10 @@ export interface MenuHooks {
   settings(next: Settings): void;
 }
 
-const MODES: { id: GameMode | "ai"; name: string; about: string; locked?: boolean }[] = [
-  { id: "trial", name: "Tính giờ", about: "Phá kỷ lục của chính mình quanh Hồ Gươm" },
-  { id: "free", name: "Chạy tự do", about: "Cả khu phố quanh hồ, không rào chắn" },
-  { id: "ai", name: "Đua với AI", about: "Sắp có", locked: true },
+const MODES: { id: GameMode; name: string; about: string; go: string }[] = [
+  { id: "trial", name: "Tính giờ", about: "Phá kỷ lục của chính mình quanh Hồ Gươm", go: "Vào đua" },
+  { id: "free", name: "Chạy tự do", about: "Cả khu phố quanh hồ, không rào chắn", go: "Lên đường" },
+  { id: "race", name: "Đua với AI", about: `${RIVALS} đối thủ, ${RACE_LAPS} vòng, ba độ khó`, go: "Vào đua" },
 ];
 const KEYS: [action: string, keyboard: string, pad: string][] = [
   ["Ga", "W hoặc ↑", "RT"], ["Phanh, lùi", "S hoặc ↓", "LT"], ["Lái", "A D hoặc ← →", "Cần trái"], ["Phanh tay", "Space", "A"],
@@ -54,6 +56,8 @@ export class Menu {
   private mode: GameMode = "trial";
   private model: CarModel = CARS[0]!;
   private readonly title = make("h2"); private readonly name = make("h3"); private readonly bars = make("div", "bars");
+  private readonly rivals = make("div", "choices");
+  private readonly result = { title: make("h2"), note: make("p", "note"), table: make("tbody") };
   private readonly record = make("p", "record"); private readonly go = button("primary", () => this.hooks.play(this.mode));
   /** Nút tay cầm đang giữ và lúc được lặp lại lệnh di chuyển. */
   private readonly held = new Set<string>();
@@ -61,7 +65,7 @@ export class Menu {
 
   constructor(parent: HTMLElement, private readonly hooks: MenuHooks, private readonly settings: Settings) {
     this.root.setAttribute("aria-label", "Menu");
-    this.screens = { main: this.main(), car: this.garage(), settings: this.options(), keys: this.help(), pause: this.pause() };
+    this.screens = { main: this.main(), car: this.garage(), settings: this.options(), keys: this.help(), pause: this.pause(), results: this.results() };
     for (const [name, node] of Object.entries(this.screens)) { node.dataset.screen = name; node.hidden = true; this.root.append(node); }
     this.root.hidden = true;
     // Rê chuột tới đâu thì chọn tới đó, để chuột và bàn phím không chỉ hai chỗ khác nhau.
@@ -97,15 +101,14 @@ export class Menu {
     if (this.screen === "car") this.renderCar();
     // Quay lại thì chọn đúng mục vừa vào.
     const items = this.items();
-    (items.find((item) => from !== undefined && item.dataset.to === from) ?? items.find((item) => item.classList.contains("primary")) ?? items[0])?.focus();
+    (items.find((item) => from !== undefined && (item.dataset.to === from || (from === "car" && item.dataset.mode === this.mode))) ?? items.find((item) => item.classList.contains("primary")) ?? items[0])?.focus();
   }
 
   private main(): HTMLElement {
     const list = make("div", "modes");
-    for (const { id, name, about, locked } of MODES) {
-      const item = button("mode", () => { if (locked || id === "ai") return; this.mode = id; this.enter("car"); }, make("strong", "", name), make("span", "", about));
-      if (locked) item.setAttribute("aria-disabled", "true");
-      list.append(item);
+    for (const { id, name, about } of MODES) {
+      const item = button("mode", () => { this.mode = id; this.enter("car"); }, make("strong", "", name), make("span", "", about));
+      item.dataset.mode = id; list.append(item);
     }
     return make("section", "", make("header", "plate", make("h1", "", "Hà Nội Racing"), make("p", "", "Vòng Hồ Gươm dài 1.731 m")), list, make("footer", "", this.link("Cài đặt", "settings"), this.link("Bảng phím", "keys"), button("small", () => this.credits.showModal(), "Credits")));
   }
@@ -116,7 +119,20 @@ export class Menu {
   private garage(): HTMLElement {
     const arrow = (delta: number, label: string, sign: string) => { const node = button("arrow", () => this.turn(delta), sign); node.setAttribute("aria-label", label); node.tabIndex = -1; return node; };
     this.name.setAttribute("aria-live", "polite");
-    return make("section", "", this.title, make("div", "picker", arrow(-1, "Xe trước", "‹"), this.name, arrow(1, "Xe sau", "›")), this.bars, this.record, this.go, make("footer", "", this.backButton()));
+    const { settings } = this;
+    this.rivals.append(
+      this.choice("Độ khó", LEVELS.map(({ name, about }) => ({ text: name, about })), () => LEVELS.findIndex(({ id }) => id === settings.level), (i) => { settings.level = LEVELS[i]!.id; }),
+      this.choice("Đối thủ", [{ text: "Cùng loại xe", about: "Công bằng, hơn nhau ở tay lái" }, { text: "Trộn xe", about: "Đủ thể thao, sedan, SUV" }], () => Number(settings.mixed), (i) => { settings.mixed = i === 1; }));
+    return make("section", "", this.title, make("div", "picker", arrow(-1, "Xe trước", "‹"), this.name, arrow(1, "Xe sau", "›")), this.bars, this.record, this.rivals, this.go, make("footer", "", this.backButton()));
+  }
+
+  /** Một lựa chọn trong vài giá trị: bấm để sang giá trị kế, hoặc mũi tên trái phải khi đang chọn dòng này. */
+  private choice(label: string, values: readonly { text: string; about: string }[], at: () => number, set: (index: number) => void): HTMLButtonElement {
+    const value = make("b"), about = make("small"), show = () => { value.textContent = values[at()]!.text; about.textContent = values[at()]!.about; };
+    const step = (delta: number) => { set((at() + delta + values.length) % values.length); show(); this.hooks.settings(this.settings); };
+    const node = button("choice", () => step(1), make("span", "", label), value, about);
+    node.addEventListener("step", (event) => step((event as CustomEvent<number>).detail)); show();
+    return node;
   }
 
   private turn(delta: number): void { this.hooks.car(CARS[(CARS.indexOf(this.model) + delta + CARS.length) % CARS.length]!); }
@@ -130,11 +146,31 @@ export class Menu {
     }));
     this.record.hidden = this.mode !== "trial";
     this.record.textContent = best ? `Kỷ lục của xe này: ${clockText(best.time)}` : "Xe này chưa có kỷ lục";
-    this.go.textContent = this.mode === "trial" ? "Vào đua" : "Lên đường";
+    this.rivals.hidden = this.mode !== "race";
+    this.go.textContent = MODES.find(({ id }) => id === this.mode)!.go;
+  }
+
+  private results(): HTMLElement {
+    const { title, note, table } = this.result;
+    title.setAttribute("aria-live", "polite");
+    return make("section", "", title, note, make("table", "", make("thead", "", make("tr", "", ...["", "Tay đua", "Tổng", "Vòng nhanh nhất"].map((text) => make("th", "", text)))), table),
+      make("div", "list", button("primary", () => this.hooks.restart(), "Đua lại"), button("", () => this.hooks.quit(), "Về menu chính")));
+  }
+
+  /** Điền bảng kết quả. Gọi lại mỗi khi có thêm xe về đích. */
+  showResults(race: Race, tuned: boolean): void {
+    const { title, note, table } = this.result, order = race.results(), you = order.findIndex((r) => r.you), first = order[0]!, time = (seconds: number) => clockText(seconds, 2);
+    title.textContent = you === 0 ? "Về nhất!" : `Về thứ ${["", "hai", "ba", "tư", "năm", "sáu"][you]}`;
+    note.textContent = `Mức ${LEVELS.find(({ id }) => id === race.setup.level)!.name}${race.setup.mixed ? ", trộn xe" : ""}${race.you.fine ? `, bạn bị cộng ${race.you.fine} giây vì cắt vỉa hè` : ""}${tuned ? ", xe đã chỉnh thông số" : ""}`;
+    table.replaceChildren(...order.map((racer, i) => {
+      const chip = make("i", "chip"), total = racer.finish === null ? "đang chạy" : i === 0 ? time(racer.finish + racer.fine) : `+${(racer.finish + racer.fine - first.finish! - first.fine).toFixed(2).replace(".", ",")}`;
+      chip.style.background = racer.color;
+      return make("tr", racer.you ? "you" : "", make("th", "", String(i + 1)), make("td", "", chip, racer.name, make("small", "", ` ${racer.model.spec.name}`)), make("td", "", total), make("td", "", racer.laps.length ? time(Math.min(...racer.laps)) : ""));
+    }));
   }
 
   private options(): HTMLElement {
-    const slider = (key: keyof Settings, label: string) => {
+    const slider = (key: "volume" | "shake", label: string) => {
       const input = make("input"), value = make("output");
       Object.assign(input, { type: "range", min: "0", max: "100", step: "5", value: String(Math.round(this.settings[key] * 100)) });
       const show = () => { value.textContent = `${input.value}%`; };
@@ -166,6 +202,7 @@ export class Menu {
     const items = this.items(), current = document.activeElement as HTMLElement, at = items.indexOf(current), step = direction === "up" || direction === "left" ? -1 : 1;
     if (direction === "left" || direction === "right") {
       if (current instanceof HTMLInputElement) { if (step < 0) current.stepDown(); else current.stepUp(); current.dispatchEvent(new Event("input", { bubbles: true })); return; }
+      if (current.classList.contains("choice")) { current.dispatchEvent(new CustomEvent("step", { detail: step })); return; }
       if (this.screen === "car") { this.turn(step); return; }
     }
     items[at < 0 ? 0 : (at + step + items.length) % items.length]?.focus();

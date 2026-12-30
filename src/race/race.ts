@@ -14,7 +14,7 @@ const STAMP = 5;
 const HELD: Readonly<Controls> = { ...NO_INPUT, handbrake: true };
 
 export interface Racer {
-  readonly name: string; readonly trait: string; readonly model: CarModel; readonly you: boolean;
+  readonly name: string; readonly trait: string; readonly color: string; readonly model: CarModel; readonly you: boolean;
   readonly car: Vehicle; readonly tracker: LapTracker;
   /** null khi người chơi tự lái. */
   driver: AiDriver | null;
@@ -69,10 +69,10 @@ export class Race {
     const tempers = shuffled(TEMPERS, random), models = rivalCars(cars, mine, setup.mixed, count);
     models.forEach((model, i) => {
       const temper = tempers[i % tempers.length]!;
-      this.add(temper.name, temper.trait, model, new Vehicle(world, structuredClone(model.spec)), new AiDriver(lines(model), SKILLS[setup.level], temper, seeded(seed + 101 * (i + 1))));
+      this.add(temper.name, temper.trait, temper.color, model, new Vehicle(world, structuredClone(model.spec)), new AiDriver(lines(model), SKILLS[setup.level], temper, seeded(seed + 101 * (i + 1))));
     });
     // Người chơi xuất phát cuối hàng.
-    this.add("Bạn", "", mine, player, null);
+    this.add("Bạn", "", "#ffffff", mine, player, null);
     this.order = [...this.racers];
     this.sights = new Map(this.racers.map((me) => [me, this.racers.filter((r) => r !== me).map((r) => r.sight)]));
     this.lines = lines;
@@ -134,9 +134,9 @@ export class Race {
     return [...this.order].sort((a, b) => (a.finish !== null && b.finish !== null ? total(a) - total(b) : a.finish !== null ? -1 : b.finish !== null ? 1 : a.place - b.place));
   }
 
-  private add(name: string, trait: string, model: CarModel, car: Vehicle, driver: AiDriver | null): void {
+  private add(name: string, trait: string, color: string, model: CarModel, car: Vehicle, driver: AiDriver | null): void {
     const sight: Sight = { s: 0, side: 0, along: 0, across: 0, long: 2, wide: 1 }, stamps = new Float32Array(Math.ceil(this.track.length * RACE_LAPS / STAMP) + 1);
-    const racer: Racer = { name, trait, model, you: driver === null, car, driver, sight, place: 0, progress: 0, finish: null, fine: 0, laps: [], resets: 0, stamps, stamped: 0,
+    const racer: Racer = { name, trait, color, model, you: driver === null, car, driver, sight, place: 0, progress: 0, finish: null, fine: 0, laps: [], resets: 0, stamps, stamped: 0,
       tracker: new LapTracker(this.track, (s) => this.freeSpot(s, racer), 0) };
     this.racers.push(racer);
   }

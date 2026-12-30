@@ -12,6 +12,29 @@ const ROLL_OVER = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0
 const STEER_RATIO = 7;
 const MAX_LEAN = 0.09;
 
+const hub = new THREE.Vector3(), turn = new THREE.Quaternion(), roll = new THREE.Quaternion(), ONE = new THREE.Vector3(1, 1, 1);
+
+/** Ma trận của bánh thứ `i` (hoặc má phanh nếu không `spins`) so với gốc xe. */
+export function placeWheel(out: THREE.Matrix4, i: number, pose: Pose, spec: CarSpec, rest: readonly number[], local: THREE.Matrix4, spins: boolean): THREE.Matrix4 {
+  const left = i % 2 === 0, front = i < 2;
+  hub.set(left ? spec.halfTrack : -spec.halfTrack, spec.wheelRadius + rest[i]! - pose.lengths[i]!, front ? spec.frontAxle : -spec.rearAxle);
+  turn.setFromAxisAngle(Y, front ? pose.steer : 0);
+  // Bên phải là bên trái xoay nửa vòng. Má phanh xoay quanh trục dọc xe để vẫn nằm phía sau bánh.
+  if (!left) turn.multiply(spins ? HALF_TURN : ROLL_OVER);
+  if (spins) turn.multiply(roll.setFromAxisAngle(X, left ? pose.spins[i]! : -pose.spins[i]!));
+  return out.compose(hub, turn, ONE).multiply(local);
+}
+
+/** Độ nghiêng của thân so với bốn bánh, nhân lên cho dễ thấy. */
+export function leanBody(out: THREE.Euler, pose: Pose, spec: CarSpec, rest: readonly number[]): THREE.Euler {
+  const [fl, fr, rl, rr] = pose.lengths as [number, number, number, number], limit = (v: number) => THREE.MathUtils.clamp(v, -MAX_LEAN, MAX_LEAN), base = 2 * (spec.frontAxle + spec.rearAxle);
+  const lean = (fl + rl - fr - rr) / (4 * spec.halfTrack), dive = (rl + rr - fl - fr) / base, level = (rest[2]! + rest[3]! - rest[0]! - rest[1]!) / base;
+  return out.set(limit((dive - level) * (spec.pitchGain - 1)), 0, limit(lean * (spec.rollGain - 1)));
+}
+
+/** Một mảnh lưới của xe, để dựng cả đội xe bằng InstancedMesh. `local` so với thân xe, hoặc so với trục bánh nếu là bánh hay má phanh. */
+export interface CarPart { geometry: THREE.BufferGeometry; material: THREE.MeshStandardMaterial; local: THREE.Matrix4; on: "body" | "wheel" | "caliper" }
+
 function canvasTexture(width: number, height: number, draw: (g: CanvasRenderingContext2D) => void): { texture: THREE.CanvasTexture; g: CanvasRenderingContext2D } {
   const canvas = document.createElement("canvas");
   canvas.width = width; canvas.height = height;
@@ -69,7 +92,6 @@ export class CarView {
   private readonly matrix = new THREE.Matrix4();
   private readonly hub = new THREE.Vector3();
   private readonly turn = new THREE.Quaternion();
-  private readonly roll = new THREE.Quaternion();
   private readonly one = new THREE.Vector3(1, 1, 1);
 
   private static environment: THREE.Texture | null = null;
@@ -133,6 +155,8 @@ export class CarView {
       g.filter = "blur(7px)"; g.fillStyle = "rgb(0 0 0 / 0.8)";
       for (const [x, z] of [[halfTrack, frontAxle], [-halfTrack, frontAxle], [halfTrack, -rearAxle], [-halfTrack, -rearAxle]] as const) { const [px, py] = at(x, z); g.beginPath(); g.ellipse(px, py, 17, 30, 0, 0, Math.PI * 2); g.fill(); }
     });
+    // Không dùng bản thu nhỏ: ở xa nó làm bóng nhòe ra tận mép thành một hình chữ nhật.
+    texture.generateMipmaps = false; texture.minFilter = THREE.LinearFilter;
     // Mặt phẳng nhìn lên, mép trên của ảnh là phía mũi xe (+z) và bên trái ảnh là bên trái xe (+x).
     const plane = new THREE.PlaneGeometry(wide / 100, long / 100).rotateX(-Math.PI / 2).rotateY(Math.PI).translate(0, 0, middle);
     this.shadow = new THREE.Mesh(plane, new THREE.MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 }));
@@ -169,6 +193,19 @@ export class CarView {
     return ghost;
   }
 
+  /** Mọi mảnh lưới của xe, dùng chung bộ nhớ với xe này. */
+  parts(): CarPart[] {
+    const list: CarPart[] = [];
+    this.body.updateMatrixWorld(true);
+    const inverse = this.body.matrixWorld.clone().invert();
+    this.body.traverse((node) => { if (node instanceof THREE.Mesh) list.push({ geometry: node.geometry as THREE.BufferGeometry, material: node.material as THREE.MeshStandardMaterial, local: inverse.clone().multiply(node.matrixWorld), on: "body" }); });
+    for (const child of this.root.children) {
+      const part = child instanceof THREE.InstancedMesh ? this.instanced.find(({ matrices }) => matrices === child.instanceMatrix) : undefined;
+      if (part) list.push({ geometry: (child as THREE.InstancedMesh).geometry, material: (child as THREE.InstancedMesh).material as THREE.MeshStandardMaterial, local: part.local, on: part.spins ? "wheel" : "caliper" });
+    }
+    return list;
+  }
+
   /** Hiện hoặc ẩn cả xe lẫn bóng, dùng khi đổi xe. */
   set visible(on: boolean) { this.root.visible = on; this.shadow.visible = on; }
 
@@ -194,23 +231,10 @@ export class CarView {
     this.root.quaternion.copy(pose.rotation);
     this.placeShadow(dt, pose, spec, points);
 
-    // Độ nghiêng của thân so với bốn bánh, nhân lên cho dễ thấy.
-    const [fl, fr, rl, rr] = pose.lengths as [number, number, number, number];
-    const limit = (v: number) => THREE.MathUtils.clamp(v, -MAX_LEAN, MAX_LEAN);
-    const lean = (fl + rl - fr - rr) / (4 * spec.halfTrack), dive = (rl + rr - fl - fr) / (2 * (spec.frontAxle + spec.rearAxle));
-    const level = (rest[2]! + rest[3]! - rest[0]! - rest[1]!) / (2 * (spec.frontAxle + spec.rearAxle));
-    this.body.rotation.set(limit((dive - level) * (spec.pitchGain - 1)), 0, limit(lean * (spec.rollGain - 1)));
+    leanBody(this.body.rotation, pose, spec, rest);
 
     for (const { matrices, local, spins } of this.instanced) {
-      for (let i = 0; i < 4; i += 1) {
-        const left = i % 2 === 0, front = i < 2;
-        this.hub.set(left ? spec.halfTrack : -spec.halfTrack, spec.wheelRadius + rest[i]! - pose.lengths[i]!, front ? spec.frontAxle : -spec.rearAxle);
-        this.turn.setFromAxisAngle(Y, front ? pose.steer : 0);
-        // Bên phải là bên trái xoay nửa vòng. Má phanh xoay quanh trục dọc xe để vẫn nằm phía sau bánh.
-        if (!left) this.turn.multiply(spins ? HALF_TURN : ROLL_OVER);
-        if (spins) this.turn.multiply(this.roll.setFromAxisAngle(X, left ? pose.spins[i]! : -pose.spins[i]!));
-        this.matrix.compose(this.hub, this.turn, this.one).multiply(local).toArray(matrices.array, i * 16);
-      }
+      for (let i = 0; i < 4; i += 1) placeWheel(this.matrix, i, pose, spec, rest, local, spins).toArray(matrices.array, i * 16);
       matrices.needsUpdate = true;
     }
     this.steering.quaternion.copy(this.steerRest).multiply(this.turn.setFromAxisAngle(Y, pose.steer * STEER_RATIO));

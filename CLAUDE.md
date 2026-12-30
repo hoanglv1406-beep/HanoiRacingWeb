@@ -33,8 +33,9 @@ Chỉ Claude Code làm. Kế hoạch ở `PLAN.md`, trạng thái ở `PROGRESS.
 - `npm run typecheck`, `npm test`, `npm run build`.
 - `npm run map`: dựng lại map từ dữ liệu gốc và kiểm tra (cần `.venv`, xem `scripts/map.mjs`). `node scripts/shots.mjs`: chụp ảnh và đo FPS GĐ1, cần `npm run build` trước. `node scripts/loop-shots.mjs`: chụp dọc tuyến đua ở tầm mắt 1,2 m.
 - `node scripts/drive-test.mjs phim` (phím, 45 giây), `va` (va chạm, khói, 40 giây), `hinh` (chụp xe, 20 giây), `vong` (3 vòng hồ, mỗi vòng một xe, 3,5 phút): nghiệm thu xe trong Chrome, cần `npm run build` trước. Thêm `sedan` hoặc `suv` ở cuối để thử xe khác.
-- `node scripts/race-test.mjs menu`, `dua [xe]`, `luat`, `doixe`, `ram` (mỗi phần dưới 1,5 phút): nghiệm thu menu, tính giờ và kỷ lục, chống ăn gian, độ khựng, RAM; cần `npm run build` trước, chạy lần lượt. Địa chỉ `/?vao=tu-do` bỏ qua menu.
-- `node scripts/fps-test.mjs 10 sport` (1 phút): FPS trung bình và 1% thấp khi chạy thường, drift, va chạm, tính giờ có bóng mờ. Cửa sổ test phải vừa màn hình (`scripts/browser.mjs`), to hơn thì 1% thấp sai.
+- `npm run races` (2 phút): 30 cuộc đua AI mô phỏng, 10 cho mỗi độ khó, không cần trình duyệt; tổng kết ở `artifacts/gd3/dua-tong-ket.json`. Chạy lại mỗi khi sửa `src/race/aiDriver.ts`, `racingLine.ts`, `race.ts` hoặc vật lý xe.
+- `node scripts/race-test.mjs menu`, `dua [xe]`, `luat`, `doixe`, `ram`, `ai [xe] [tron]`, `ramai` (mỗi phần dưới 1,5 phút): nghiệm thu menu, tính giờ và kỷ lục, chống ăn gian, độ khựng, RAM, đua với AI; cần `npm run build` trước, chạy lần lượt. Địa chỉ `/?vao=tu-do` bỏ qua menu.
+- `node scripts/fps-test.mjs 10 sport` (1 phút): FPS trung bình và 1% thấp khi chạy thường, drift, va chạm, tính giờ có bóng mờ, đua 6 xe bám sát. Cửa sổ test phải vừa màn hình (`scripts/browser.mjs`), to hơn thì 1% thấp sai.
 - `node scripts/build-car.mjs`, `node scripts/build-pack-cars.mjs`: dựng lại mô hình xe thể thao; sedan và SUV.
 - `npm run smoke -- chrome nvidia`: mở cửa sổ test, in tên GPU, FPS, lỗi console, chụp ảnh vào `artifacts/`, rồi tự tắt. Bỏ `nvidia` để kiểm tra GPU mặc định của trình duyệt. Thay `chrome` bằng `edge` để thử Edge.
 - Số đo FPS chỉ có giá trị khi kết quả ghi `"vendor": "nvidia"`.

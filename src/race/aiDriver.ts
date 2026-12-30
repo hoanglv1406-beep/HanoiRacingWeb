@@ -8,7 +8,7 @@ export const LEVELS: readonly { id: Level; name: string; about: string }[] = [
   { id: "easy", name: "Dễ", about: "Phanh sớm, hay mắc lỗi" }, { id: "normal", name: "Vừa", about: "Chạy chắc, thỉnh thoảng mắc lỗi" }, { id: "hard", name: "Khó", about: "Phanh muộn, ít khi mắc lỗi" },
 ];
 
-interface Skill {
+export interface Skill {
   /** Phần sức bám dám dùng trong cua, và phần sức phanh (nhỏ là phanh sớm). */
   grip: number; brake: number;
   /** Trên đường thẳng dám chạy tới phần này của tốc độ tối đa xe thể thao đạt được quanh hồ. */
@@ -21,18 +21,18 @@ interface Skill {
 export const SKILLS: Record<Level, Skill> = {
   easy: { grip: 0.34, brake: 0.3, nerve: 0.39, stray: 0.7, mistakes: 1.6, ease: 0.1 },
   normal: { grip: 0.52, brake: 0.44, nerve: 0.58, stray: 0.35, mistakes: 0.8, ease: 0.09 },
-  hard: { grip: 0.68, brake: 0.62, nerve: 0.78, stray: 0.15, mistakes: 0.3, ease: 0.06 },
+  hard: { grip: 0.6, brake: 0.54, nerve: 0.68, stray: 0.2, mistakes: 0.4, ease: 0.07 },
 };
 const TOP = 62;
 
 /** Tính cách: nhân với độ khó. `gap` là khoảng cách giữ với xe trước (giây), `bold` là chênh tốc độ (m/s) đủ để quyết định vượt. */
-export interface Temper { name: string; trait: string; grip: number; brake: number; stray: number; mistakes: number; gap: number; bold: number; react: number }
+export interface Temper { name: string; trait: string; /** Màu xe, cũng là màu chấm trên bản đồ nhỏ và trong bảng thứ hạng. */ color: string; grip: number; brake: number; stray: number; mistakes: number; gap: number; bold: number; react: number }
 export const TEMPERS: readonly Temper[] = [
-  { name: "Long", trait: "Phanh muộn", grip: 1, brake: 1.12, stray: 1, mistakes: 1.2, gap: 0.22, bold: 0.6, react: 0.18 },
-  { name: "Hà", trait: "Chắc tay", grip: 1.01, brake: 0.97, stray: 0.4, mistakes: 0.3, gap: 0.35, bold: 1.2, react: 0.25 },
-  { name: "Tùng", trait: "Hay mắc lỗi", grip: 1.02, brake: 1.05, stray: 1.7, mistakes: 2.2, gap: 0.28, bold: 0.8, react: 0.4 },
-  { name: "Mai", trait: "Vào cua nhanh", grip: 1.04, brake: 0.93, stray: 0.8, mistakes: 1, gap: 0.3, bold: 1, react: 0.22 },
-  { name: "Khoa", trait: "Thận trọng", grip: 0.97, brake: 0.9, stray: 0.6, mistakes: 0.6, gap: 0.5, bold: 1.8, react: 0.32 },
+  { name: "Long", trait: "Phanh muộn", color: "#ff8a1f", grip: 1, brake: 1.12, stray: 1, mistakes: 1.2, gap: 0.22, bold: 0.6, react: 0.18 },
+  { name: "Hà", trait: "Chắc tay", color: "#2f8cff", grip: 1.01, brake: 0.97, stray: 0.4, mistakes: 0.3, gap: 0.35, bold: 1.2, react: 0.25 },
+  { name: "Tùng", trait: "Hay mắc lỗi", color: "#b05cff", grip: 1.02, brake: 1.05, stray: 1.7, mistakes: 2.2, gap: 0.28, bold: 0.8, react: 0.4 },
+  { name: "Mai", trait: "Vào cua nhanh", color: "#ffe14a", grip: 1.04, brake: 0.93, stray: 0.8, mistakes: 1, gap: 0.3, bold: 1, react: 0.22 },
+  { name: "Khoa", trait: "Thận trọng", color: "#37c871", grip: 0.97, brake: 0.9, stray: 0.6, mistakes: 0.6, gap: 0.5, bold: 1.8, react: 0.32 },
 ];
 
 /** Những gì một người lái nhìn thấy ở mỗi xe trên đường, tính một lần mỗi bước cho mọi người lái. */

@@ -57,13 +57,16 @@ export class Minimap {
     return { image, x, z, scale };
   }
 
-  draw(racing: boolean, car: Marker, ghost: Marker | null): void {
+  /** @param rivals chấm của các xe đối thủ, vẽ dưới mũi tên của người chơi */
+  draw(racing: boolean, car: Marker, ghost: Marker | null, rivals: readonly { x: number; z: number; color: string }[] = []): void {
     const { g, ratio } = this, { image, x, z, scale } = racing ? this.race : this.free;
     const left = racing ? 0 : (car.x - x) * scale - WIDTH / 2, top = racing ? 0 : (car.z - z) * scale - HEIGHT / 2;
     g.setTransform(ratio, 0, 0, ratio, 0, 0); g.clearRect(0, 0, WIDTH, HEIGHT);
     g.drawImage(image, -left, -top, image.width / ratio, image.height / ratio);
-    const at = (m: Marker) => [(m.x - x) * scale - left, (m.z - z) * scale - top] as const;
+    const at = (m: { x: number; z: number }) => [(m.x - x) * scale - left, (m.z - z) * scale - top] as const;
     if (ghost) { const [px, py] = at(ghost); g.fillStyle = COLORS.ghost; g.strokeStyle = "#0b2f63"; g.lineWidth = 1.5; g.beginPath(); g.arc(px, py, 4.5, 0, Math.PI * 2); g.fill(); g.stroke(); }
+    g.strokeStyle = "#0b2f63"; g.lineWidth = 1.5;
+    for (const rival of rivals) { const [rx, ry] = at(rival); g.fillStyle = rival.color; g.beginPath(); g.arc(rx, ry, 5, 0, Math.PI * 2); g.fill(); g.stroke(); }
     const [px, py] = at(car);
     // Hướng 0 là +z (nam, xuống dưới màn hình).
     g.translate(px, py); g.rotate(Math.PI - car.heading);

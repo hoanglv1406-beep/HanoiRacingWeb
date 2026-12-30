@@ -1,4 +1,4 @@
-// Đo FPS trung bình và 1% thấp ở bốn tình huống (chạy thường, drift, va chạm, tính giờ có bóng mờ), trong Chrome thật ép card NVIDIA. Cần `npm run build` trước. Khoảng 1 phút.
+// Đo FPS trung bình và 1% thấp ở năm tình huống (chạy thường, drift, va chạm, tính giờ có bóng mờ, đua 6 xe bám sát nhau), trong Chrome thật ép card NVIDIA. Cần `npm run build` trước. Khoảng 1 phút.
 // Có kèm một trang trống làm đối chứng: trang trống cũng tụt thì chỗ khựng là do máy đang bận, không phải do game.
 //   node scripts/fps-test.mjs [giây mỗi tình huống, mặc định 14] [sport|sedan|suv] [fullscreen|maximized]
 // Khung hình chậm được ghi kèm thời gian từng phần việc (src/core/frameLog.ts) để biết nguyên nhân.
@@ -72,10 +72,19 @@ try {
     frames.start(); setTimeout(() => { clearInterval(watch); done({ rows: frames.stop(), calls, triangles, ghost: ghost / n }); }, ms);
   }), seconds * 1000);
   report["đua"] = { ...summary(race.rows), calls: race.calls, triangles: race.triangles, ghostShown: race.ghost };
+  // Đua với AI, đủ 6 xe. Đo ngay từ lúc xuất phát, khi cả đoàn còn bám đuôi nhau trước mặt người chơi, là lúc nặng nhất.
+  await page.keyboard.press("Escape"); await wait(300); await go("Về menu"); await go("Đua với AI"); await page.evaluate(() => window.__race.choose("normal", false)); await go("Vào đua");
+  await page.waitForFunction(() => window.__race.state().running, { timeout: 15000 });
+  const pack = await page.evaluate((ms) => new Promise((done) => {
+    window.__race.pilot(); const { frames } = window.__drive; let calls = 0, triangles = 0, spread = 0, n = 0;
+    const watch = setInterval(() => { const v = window.__view.stats(), cars = window.__race.state().race.cars.map((c) => c.progress); calls = Math.max(calls, v.calls); triangles = Math.max(triangles, v.triangles); spread += Math.max(...cars) - Math.min(...cars); n += 1; }, 500);
+    frames.start(); setTimeout(() => { clearInterval(watch); done({ rows: frames.stop(), calls, triangles, spread: spread / n }); }, ms);
+  }), Math.max(seconds, 15) * 1000);
+  report["đua AI"] = { ...summary(pack.rows), calls: pack.calls, triangles: pack.triangles, cars: 6, packMetres: Math.round(pack.spread) };
 } finally {
   report.problems = problems;
   writeFileSync(`artifacts/gd3/fps-${only ?? "sport"}-${mode}.json`, JSON.stringify(report, null, 1));
   console.log(report.view, report.gpu, "lỗi console:", problems.length, ...problems);
-  for (const name of ["trang trống", "thường", "drift", "va", "đua"]) if (report[name]) { const { meanParts, slowParts, slowest, ...r } = report[name]; console.log(name, JSON.stringify(r), ...(name === "trang trống" ? [] : ["\n  TB từng phần", JSON.stringify(meanParts), "\n  1% chậm nhất", JSON.stringify(slowParts)])); }
+  for (const name of ["trang trống", "thường", "drift", "va", "đua", "đua AI"]) if (report[name]) { const { meanParts, slowParts, slowest, ...r } = report[name]; console.log(name, JSON.stringify(r), ...(name === "trang trống" ? [] : ["\n  TB từng phần", JSON.stringify(meanParts), "\n  1% chậm nhất", JSON.stringify(slowParts)])); }
   await browser?.close(); await server?.close();
 }

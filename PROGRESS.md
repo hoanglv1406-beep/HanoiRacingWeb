@@ -2,15 +2,15 @@
 
 Cập nhật: 2026-12-30
 
-**Đang ở:** GĐ3 phần A (luật đua, tính giờ, menu) xong trên nhánh `gd3-dua`, chờ người dùng duyệt. Chưa làm xe AI.
+**Đang ở:** GĐ3 xong cả phần A và B, tag `gd3-done`, chờ người dùng duyệt rồi mới sang GĐ4.
 
 | Giai đoạn | Trạng thái |
 | --- | --- |
 | Khởi tạo | Xong |
 | GĐ1 Map khối Hồ Gươm | Xong, đã duyệt 2026-12-29 |
 | GĐ2 Xe | Xong cả 3 xe, tag `gd2-done` |
-| GĐ3 phần A: luật đua, tính giờ, menu | Xong, chờ duyệt |
-| GĐ3 phần B: xe AI | Chưa bắt đầu |
+| GĐ3 phần A: luật đua, tính giờ, menu | Xong |
+| GĐ3 phần B: đua với AI | Xong, tag `gd3-done`, chờ duyệt |
 | GĐ4 đến GĐ6 | Chưa bắt đầu |
 
 ## Máy
@@ -20,8 +20,33 @@ Cập nhật: 2026-12-30
 
 - Chrome đã chạy mặc định trên RTX 4050 (người dùng đã đổi trong Windows Settings).
 
-## Kết quả GĐ3 phần A: luật đua, tính giờ, menu (chưa có xe AI)
-Nhánh `gd3-dua`, chưa gộp vào `main`. Số đo lấy từ Chrome thật, RTX 4050, 1920x1080, bằng `node scripts/race-test.mjs` và `fps-test.mjs`; kết quả thô ở `artifacts/gd3/`.
+## Kết quả GĐ3 phần B: đua với AI
+5 xe AI và người chơi, 3 vòng. 30 cuộc đua mô phỏng bằng đúng vật lý của game (`npm run races`, 2 phút), 10 cuộc mỗi độ khó, đủ ba loại xe và cả trộn xe.
+
+| Tiêu chí | Dễ | Vừa | Khó |
+| --- | --- | --- | --- |
+| Xe về đích | 60/60 | 60/60 | 60/60 |
+| Vòng trung bình | 88,7 giây | 71,5 giây | 66,8 giây |
+| Không kể vòng xuất phát: thể thao / sedan / SUV | 86,2 / 89,3 / 90,7 | 67,8 / 72,5 / 74,4 | 62,5 / 68,4 / 70,0 |
+| Tổng 3 vòng của xe thắng, trung bình | 260,6 giây | 207,6 giây | 192,9 giây |
+| Đứng yên lâu nhất | 2,3 giây | 2,3 giây | 2,3 giây |
+| Hạng sai so với quãng đường đo độc lập | 0 / 795 nghìn lượt | 0 / 640 nghìn lượt | 0 / 598 nghìn lượt |
+| Đổi hạng mỗi cuộc | 4,7 | 4,4 | 3,9 |
+
+- **Công bằng:** AI chỉ được bấm ga, phanh, lái như người chơi, cùng khối lượng, lốp, động cơ. Không có chuyện tự nhanh lên khi bị bỏ xa; chỉ có xe dẫn đầu thả chậm vài % khi bỏ xa xe sau.
+- **Thử độ khó bằng người chơi giả lập** xuất phát cuối hàng (`tests/players.test.ts`): mức Dễ, người mới về hạng 1, 2, 2, 4 trong 4 cuộc. Mức Khó, người chạy tốt bằng tay cầm thắng 2/7 cuộc, bằng phím hạng 3 đến 5; người chạy tàm tạm về cuối. Chưa có người thật thử.
+- **Vẽ xe đối thủ** bằng InstancedMesh: 5 xe tốn số lượt vẽ bằng 1 xe. Lúc cả đoàn 6 xe thể thao bám nhau trong 42 m: 165 lượt vẽ, 934 nghìn tam giác.
+- **FPS khi 6 xe bám sát** (toàn màn hình 1920x1080, RTX 4050, 15 giây từ lúc xuất phát): thể thao 141 đến 142 FPS, 1% thấp 63 đến 70 qua 3 lần đo (lần 63 thì trang trống cùng lúc cũng chỉ 84); SUV 143,5 FPS, 1% thấp 101. Đạt mốc 60 nhưng xe thể thao không dư nhiều, GĐ4 thêm hình ảnh phải canh chỗ này.
+- **RAM:** 10 cuộc đua liên tiếp trong một tab: 175 MB lúc đầu, 174 MB lúc cuối; heap 20,4 đến 19,7 MB; không sót khối vật lý hay lưới nào.
+- **Va xe với xe:** có lực, tia lửa, tiếng, rung camera. 12 kiểu va trong `tests/aiDriver.test.ts`, thêm húc bằng phím thật trong Chrome: không dính, không bay.
+- **Test:** 139/139 qua, gồm toàn bộ test cũ.
+
+### Còn lại của phần B
+- Xe đối thủ chưa có tiếng máy, chỉ có tiếng va chạm.
+- Chưa ai nghe thử tiếng va xe; mới kiểm tra bằng máy.
+
+## Kết quả GĐ3 phần A: luật đua, tính giờ, menu
+Số đo lấy từ Chrome thật, RTX 4050, 1920x1080, bằng `node scripts/race-test.mjs` và `fps-test.mjs`; kết quả thô ở `artifacts/gd3/`.
 
 | Tiêu chí | Thể thao | Sedan | SUV |
 | --- | --- | --- | --- |
@@ -47,7 +72,6 @@ Nhánh `gd3-dua`, chưa gộp vào `main`. Số đo lấy từ Chrome thật, RT
 ### Còn lại của phần A
 - Tay cầm mới thử bằng tay cầm giả lập, chưa thử tay cầm thật.
 - Tiếng bíp mới kiểm tra là loa đã mở, chưa ai nghe thử.
-- Đua với AI có trong menu nhưng khóa, để phần B.
 
 ## Kết quả GĐ2: cả 3 xe
 Số đo mô phỏng lấy từ `npm test`, ghi ở `artifacts/gd2/xe-<id>.json`.
