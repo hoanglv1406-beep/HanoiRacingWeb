@@ -14,3 +14,6 @@ data/build/
 *.pem
 *.key
 .claude/settings.local.json
+# Ảnh thật chỉ để nhìn, không đưa vào game
+tham-khao/
+tham_khao/
