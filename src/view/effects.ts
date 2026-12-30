@@ -92,7 +92,7 @@ class SkidMarks {
     const geometry = new THREE.BufferGeometry(), index: number[] = [];
     for (let i = 0; i < SKID_QUADS; i += 1) index.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4 + 2, i * 4 + 1, i * 4 + 3);
     geometry.setIndex(index); geometry.setAttribute("position", this.position); geometry.setAttribute("color", this.color); geometry.setDrawRange(0, 0);
-    this.mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color: "#17171a", vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
+    this.mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color: "#17171a", vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
     this.mesh.frustumCulled = false; this.mesh.renderOrder = -2;
   }
 

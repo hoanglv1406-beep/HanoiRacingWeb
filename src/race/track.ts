@@ -84,7 +84,8 @@ export class Track {
 
   /** Như offset() nhưng hướng ngang cũng nội suy, nên chạy dọc đường thì điểm đi mượt, không giật từng mét. Dùng cho xe AI. */
   point(s: number, side: number, out: Point3 = [0, 0, 0]): Point3 {
-    const i = Math.floor(s), t = s - i, [ax, ay, az] = this.at(i), [bx, by, bz] = this.at(i + 1), a = wrap(i, this.length), b = wrap(i + 1, this.length);
+    const i = Math.floor(s), t = s - i, a = wrap(i, this.length), b = wrap(i + 1, this.length), from = this.points[a]!, to = this.points[b]!;
+    const ax = from[0], ay = from[1], az = from[2], bx = to[0], by = to[1], bz = to[2]; // không tách mảng: hàm này chạy hàng nghìn lần mỗi giây
     const dx = this.dirX[a]! * (1 - t) + this.dirX[b]! * t, dz = this.dirZ[a]! * (1 - t) + this.dirZ[b]! * t, d = Math.hypot(dx, dz) || 1;
     out[0] = ax + (bx - ax) * t + dz / d * side; out[1] = ay + (by - ay) * t; out[2] = az + (bz - az) * t - dx / d * side;
     return out;
@@ -109,7 +110,7 @@ export class Track {
     const from = near === null ? 0 : Math.floor(near) - 6, count = near === null ? this.length : 18;
     let best = Infinity;
     for (let k = from; k < from + count; k += 1) {
-      const [ax, , az] = this.at(k), [bx, , bz] = this.at(k + 1), dx = bx - ax, dz = bz - az;
+      const a = this.at(k), b = this.at(k + 1), ax = a[0], az = a[2], dx = b[0] - ax, dz = b[2] - az;
       const t = Math.min(Math.max(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1), 0), 1);
       const ex = x - ax - dx * t, ez = z - az - dz * t, d = Math.hypot(ex, ez);
       if (d < best) { best = d; out.s = wrap(k + t, this.length); out.side = ex * dz - ez * dx >= 0 ? d : -d; }

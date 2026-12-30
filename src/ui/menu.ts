@@ -3,6 +3,7 @@ import { clockText } from "../race/format";
 import { RACE_LAPS, type Race, RIVALS } from "../race/race";
 import type { LapRecord } from "../race/records";
 import { CARS, type CarModel } from "../vehicle/cars";
+import { QUALITIES } from "../view/quality";
 import type { Settings } from "./settings";
 
 export type GameMode = "trial" | "free" | "race";
@@ -178,7 +179,8 @@ export class Menu {
       show(); input.dataset.key = key;
       return make("label", "slider", make("span", "", label), value, input);
     };
-    return make("section", "", make("h2", "", "Cài đặt"), slider("volume", "Âm lượng"), slider("shake", "Rung camera khi va chạm"), make("footer", "", this.backButton()));
+    return make("section", "", make("h2", "", "Cài đặt"), slider("volume", "Âm lượng"), slider("shake", "Rung camera khi va chạm"),
+      this.choice("Đồ họa", QUALITIES.map(({ name, about }) => ({ text: name, about })), () => QUALITIES.findIndex(({ id }) => id === this.settings.quality), (i) => { this.settings.quality = QUALITIES[i]!.id; }), make("footer", "", this.backButton()));
   }
 
   private help(): HTMLElement {

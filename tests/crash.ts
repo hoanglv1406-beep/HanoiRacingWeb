@@ -3,7 +3,7 @@ import * as THREE from "three";
 import { expect, it } from "vitest";
 import { CARS } from "../src/vehicle/cars";
 import type { Controls } from "../src/vehicle/vehicle";
-import { groundHeight, type RoadGraph } from "../src/world/mapData";
+import { groundHeight, type RoadGraph, RoadIndex } from "../src/world/mapData";
 import { loadGround, manifest, mapWorld, readMap, record } from "./harness";
 
 const RUNS = 60, SECONDS = 20;
@@ -13,7 +13,13 @@ export const crashTest = (id: string) => it(`${id}: lái phá khắp map, đâm 
   await RAPIER.init();
   const { car, place, step } = mapWorld(await loadGround(), CARS.find((c) => c.id === id)!.spec);
   const [west, south, east, north] = manifest.bounds;
-  const roads = readMap<RoadGraph>("roads.json").edges.filter(({ bridge, points }) => {
+  const graph = readMap<RoadGraph>("roads.json"), index = new RoadIndex(graph);
+  /** Cao độ mặt đường dưới xe. Xe chạy lên cầu Chương Dương thì tính theo mặt cầu, không phải nền đất bên dưới. */
+  const floor = (x: number, y: number, z: number) => {
+    const low = groundHeight(manifest, x, z), deck = y - low > 1 ? index.nearest(x, z, 12, ({ bridge }) => bridge)?.position[1] : undefined;
+    return deck !== undefined && y - deck > -1 ? Math.max(low, deck) : low;
+  };
+  const roads = graph.edges.filter(({ bridge, points }) => {
     const [x, , z] = points[0]!;
     return !bridge && x > west + 20 && x < east - 20 && -z > south + 20 && -z < north - 20;
   });
@@ -29,7 +35,7 @@ export const crashTest = (id: string) => it(`${id}: lái phá khắp map, đâm 
       if (i % 45 === 0) input = { throttle: random() < 0.85 ? 1 : 0, brake: random() < 0.12 ? 1 : 0, steer: random() < 0.4 ? 0 : random() * 2 - 1, handbrake: random() < 0.1 };
       // Kẹt thì lùi rồi tiến, như người lái thật.
       step(escape > 0 ? { throttle: tries % 2 ? 0 : 1, brake: tries % 2, steer: Math.sin(tries * 2 + run), handbrake: false } : input);
-      const p = car.current.position, height = p.y - groundHeight(manifest, p.x, p.z), at = `lượt ${run} tại ${p.x.toFixed(1)}, ${p.y.toFixed(1)}, ${p.z.toFixed(1)}`;
+      const p = car.current.position, height = p.y - floor(p.x, p.y, p.z), at = `lượt ${run} tại ${p.x.toFixed(1)}, ${p.y.toFixed(1)}, ${p.z.toFixed(1)}`;
       if (!Number.isFinite(height)) { problems.push(`${at}: số hỏng`); break; }
       if (height < -1 || height > 2.5) { problems.push(`${at}: cao ${height.toFixed(1)} m so với đất`); break; }
       if (up.set(0, 1, 0).applyQuaternion(car.current.rotation).y < 0.5) { problems.push(`${at}: lật`); break; }

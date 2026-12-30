@@ -1,16 +1,22 @@
 import * as THREE from "three";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { KTX2Loader } from "three/examples/jsm/loaders/KTX2Loader.js";
+import type { KTX2Loader } from "three/examples/jsm/loaders/KTX2Loader.js";
+import { casterGeometry, casterMaterial } from "./carLod";
 import type { CarSpec } from "./carSpec";
 import type { Pose } from "./vehicle";
 
 const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0);
 const HALF_TURN = new THREE.Quaternion().setFromAxisAngle(Y, Math.PI);
 const ROLL_OVER = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.PI);
+/** Đồ trong khoang lái. Ngồi trong xe thì mắt quen với bóng râm, nên ánh sáng tán xạ trong khoang được nâng lên. */
+const CABIN = /^(Interior|Floormat|Trim|Dashboard|Mechanical|Panel|Plastic)/, CABIN_LIGHT = 3.2;
+
 /** Vô lăng quay nhiều hơn bánh xe. */
 const STEER_RATIO = 7;
 const MAX_LEAN = 0.09;
+/** Bóng nắng đã do bóng đổ lo; tấm này chỉ còn là chỗ tối sát gầm, nơi ánh trời không lọt vào. */
+const CONTACT = 0.7;
 
 const hub = new THREE.Vector3(), turn = new THREE.Quaternion(), roll = new THREE.Quaternion(), ONE = new THREE.Vector3(1, 1, 1);
 
@@ -45,32 +51,6 @@ function canvasTexture(width: number, height: number, draw: (g: CanvasRenderingC
   return { texture, g };
 }
 
-/** Bầu trời và phố giản lược để sơn, kính có cái phản chiếu. GĐ4 sẽ thay bằng HDRI. */
-function createEnvironment(renderer: THREE.WebGLRenderer): THREE.Texture {
-  const scene = new THREE.Scene();
-  const { texture } = canvasTexture(4, 256, (g) => {
-    const sky = g.createLinearGradient(0, 0, 0, 256);
-    for (const [stop, color] of [[0, "#4f7bab"], [0.35, "#86a7c4"], [0.5, "#c3cdd2"], [0.505, "#5c5b56"], [1, "#363634"]] as const) sky.addColorStop(stop, color);
-    g.fillStyle = sky; g.fillRect(0, 0, 4, 256);
-  });
-  scene.add(new THREE.Mesh(new THREE.SphereGeometry(50, 32, 32), new THREE.MeshBasicMaterial({ map: texture, side: THREE.BackSide })));
-  const sun = new THREE.Mesh(new THREE.SphereGeometry(2.4, 16, 16), new THREE.MeshBasicMaterial({ color: new THREE.Color(30, 27, 22) }));
-  sun.position.set(-0.55, 1, 0.45).normalize().multiplyScalar(44);
-  scene.add(sun);
-  // Hai dãy nhà hai bên đường.
-  for (let i = 0; i < 14; i += 1) {
-    const height = 5 + (i * 7) % 6, house = new THREE.Mesh(new THREE.BoxGeometry(5, height, 5), new THREE.MeshBasicMaterial({ color: ["#a89a80", "#8b7f6c", "#b5ab98", "#7d827f"][i % 4]! }));
-    house.position.set(i % 2 ? 24 : -24, height / 2 - 2, (i - 6.5) * 5.5);
-    scene.add(house);
-  }
-  const generator = new THREE.PMREMGenerator(renderer);
-  const { texture: environment } = generator.fromScene(scene, 0.01, 0.1, 100);
-  generator.dispose();
-  scene.traverse((node) => { if (node instanceof THREE.Mesh) { node.geometry.dispose(); (node.material as THREE.Material).dispose(); } });
-  texture.dispose();
-  return environment;
-}
-
 /** Hình của xe: thân, bốn bánh quay và nhún, vô lăng, đồng hồ, đèn phanh, bóng dưới gầm. */
 export class CarView {
   /** Đi theo thân xe vật lý. */
@@ -94,16 +74,20 @@ export class CarView {
   private readonly turn = new THREE.Quaternion();
   private readonly one = new THREE.Vector3(1, 1, 1);
 
-  private static environment: THREE.Texture | null = null;
+  private cabin: THREE.MeshStandardMaterial[] = [];
+  /** Khối đơn giản đổ bóng thay cho cả xe, đội xe đối thủ dùng chung. */
+  caster!: THREE.BufferGeometry;
 
-  static async load(url: string, basisPath: string, renderer: THREE.WebGLRenderer, spec: CarSpec): Promise<CarView> {
-    const textures = new KTX2Loader().setTranscoderPath(basisPath).detectSupport(renderer);
+  /** `environment`: ảnh trời và phố để sơn, kính soi vào. */
+  static async load(url: string, textures: KTX2Loader, spec: CarSpec, environment: THREE.Texture): Promise<CarView> {
     const { scene } = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).setKTX2Loader(textures).loadAsync(url);
-    textures.dispose(); // chỉ tắt các luồng giải mã
-    // Chỉ xe dùng ảnh phản chiếu này, không để nó ám màu lên map.
-    const envMap = CarView.environment ??= createEnvironment(renderer);
-    scene.traverse((node) => { if (node instanceof THREE.Mesh) (node.material as THREE.MeshStandardMaterial).envMap = envMap; });
-    return new CarView(scene, spec);
+    scene.traverse((node) => { if (node instanceof THREE.Mesh) { (node.material as THREE.MeshStandardMaterial).envMap = environment; node.receiveShadow = true; } });
+    const cabin = new Set<THREE.MeshStandardMaterial>(); scene.traverse((node) => { if (node instanceof THREE.Mesh && CABIN.test((node.material as THREE.Material).name)) cabin.add(node.material as THREE.MeshStandardMaterial); });
+    const view = new CarView(scene, spec); view.cabin = [...cabin];
+    view.caster = await casterGeometry(view.parts(), spec);
+    const caster = new THREE.Mesh(view.caster, casterMaterial()); caster.castShadow = true; caster.name = "khối bóng";
+    view.root.add(caster);
+    return view;
   }
 
   private constructor(scene: THREE.Group, spec: CarSpec) {
@@ -115,18 +99,20 @@ export class CarView {
     };
     this.steering = part("steer");
     this.steerRest.copy(this.steering.quaternion);
+    // Một vật liệu mà lúc vẽ thường lúc vẽ instancing thì three.js phải tính lại chương trình shader mỗi lần đổi, tức là nhiều lần mỗi khung hình.
+    const twins = new Map<THREE.Material, THREE.Material>(), twin = (material: THREE.Material) => { let own = twins.get(material); if (!own) twins.set(material, own = material.clone()); return own; };
     for (const name of ["wheel", "caliper"]) {
       // Chỉ xe thể thao có má phanh rời.
       scene.getObjectByName(name)?.traverse((node) => {
         if (!(node instanceof THREE.Mesh)) return;
-        const mesh = new THREE.InstancedMesh(node.geometry as THREE.BufferGeometry, node.material as THREE.Material, 4), spins = name === "wheel";
+        const mesh = new THREE.InstancedMesh(node.geometry as THREE.BufferGeometry, twin(node.material as THREE.Material), 4), spins = name === "wheel";
         let shared = this.instanced.find((it) => it.spins === spins && it.local.equals(node.matrixWorld));
         if (!shared) {
           mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
           this.instanced.push(shared = { matrices: mesh.instanceMatrix, local: node.matrixWorld.clone(), spins });
         }
         mesh.instanceMatrix = shared.matrices;
-        mesh.frustumCulled = false;
+        mesh.frustumCulled = false; mesh.receiveShadow = true;
         this.root.add(mesh);
       });
     }
@@ -143,7 +129,8 @@ export class CarView {
     this.dash.texture.flipY = false;
     need("Dashboard").emissiveMap?.dispose();
     Object.assign(need("Dashboard"), { emissiveMap: this.dash.texture, emissive: new THREE.Color("#ffb066"), emissiveIntensity: 1.1 });
-    need("Glass").depthWrite = false;
+    // Kính trong suốt hai mặt: không bật forceSinglePass thì three.js vẽ hai lượt và dựng lại shader ở mỗi lượt.
+    Object.assign(need("Glass"), { depthWrite: false, forceSinglePass: true });
 
     // Tấm bóng rộng hơn xe 40 cm mỗi bên, 100 điểm ảnh một mét: khối tối dưới gầm và bốn vết đậm sát chân bánh.
     const { shape: { halfWidth, nose, tail }, halfTrack, frontAxle, rearAxle } = spec, middle = (nose - tail) / 2;
@@ -169,7 +156,7 @@ export class CarView {
    * Vật liệu hở một nửa số điểm mẫu khử răng cưa thay vì trộn màu, nên không lộ ruột xe và không cần sắp thứ tự vẽ.
    */
   createGhost(spec: CarSpec): THREE.Group {
-    const ghost = new THREE.Group(), material = new THREE.MeshLambertMaterial({ color: "#8fd0ff", emissive: "#2f6fa8", alphaToCoverage: true, opacity: 0.45 });
+    const ghost = new THREE.Group(), material = new THREE.MeshStandardMaterial({ roughness: 0.8, color: "#8fd0ff", emissive: "#2f6fa8", alphaToCoverage: true, opacity: 0.45 });
     this.body.updateMatrixWorld(true);
     const inverse = this.body.matrixWorld.clone().invert();
     this.body.traverse((node) => {
@@ -177,12 +164,12 @@ export class CarView {
       const mesh = new THREE.Mesh(node.geometry as THREE.BufferGeometry, material);
       mesh.applyMatrix4(this.matrix.multiplyMatrices(inverse, node.matrixWorld)); ghost.add(mesh);
     });
-    const wheels = this.instanced.filter(({ spins }) => spins);
+    const wheels = this.instanced.filter(({ spins }) => spins), rolling = material.clone();
     for (const child of this.root.children) {
       if (!(child instanceof THREE.InstancedMesh)) continue;
       const part = wheels.find(({ matrices }) => matrices === child.instanceMatrix);
       if (!part) continue;
-      const mesh = new THREE.InstancedMesh(child.geometry as THREE.BufferGeometry, material, 4);
+      const mesh = new THREE.InstancedMesh(child.geometry as THREE.BufferGeometry, rolling, 4);
       for (let i = 0; i < 4; i += 1) {
         const left = i % 2 === 0;
         this.hub.set(left ? spec.halfTrack : -spec.halfTrack, spec.wheelRadius, i < 2 ? spec.frontAxle : -spec.rearAxle);
@@ -221,7 +208,7 @@ export class CarView {
     ground.roll += (Math.atan2(fl + rl - fr - rr, 4 * spec.halfTrack) - ground.roll) * ease;
     const forward = this.hub.set(0, 0, 1).applyQuaternion(pose.rotation), heading = Math.atan2(forward.x, forward.z);
     // Xe rời đất càng cao thì bóng càng nhạt.
-    shadow.material.opacity = THREE.MathUtils.clamp(1 - (pose.position.y - ground.y) * 1.6, 0.25, 1);
+    shadow.material.opacity = CONTACT * THREE.MathUtils.clamp(1 - (pose.position.y - ground.y) * 1.6, 0.25, 1);
     shadow.position.set(pose.position.x, ground.y + 0.02, pose.position.z);
     shadow.rotation.set(ground.pitch, heading, ground.roll, "YXZ");
   }
@@ -240,6 +227,7 @@ export class CarView {
     this.steering.quaternion.copy(this.steerRest).multiply(this.turn.setFromAxisAngle(Y, pose.steer * STEER_RATIO));
     this.brakeLight.emissiveIntensity = state.braking ? 9 : 0.45;
     this.reverseLight.emissiveIntensity = state.gear === "R" ? 5 : 0.06;
+    for (const material of this.cabin) material.envMapIntensity = state.inside ? CABIN_LIGHT : 1;
     // Mỗi lần vẽ đồng hồ là một lần tải ảnh lên GPU: chỉ vẽ khi nhìn thấy, tối đa 20 lần mỗi giây.
     this.dashAge += dt;
     if (state.inside && this.dashAge > 0.05) { this.dashAge = 0; this.drawDash(state.kmh, state.rpm / spec.redline, state.gear); }

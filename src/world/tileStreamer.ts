@@ -2,38 +2,39 @@ import * as THREE from "three";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { GROUND_MESHES, type GroundMesh } from "./colliders";
+import { MIRRORED } from "./lake";
 import { type Manifest, tileDistance } from "./mapData";
+import type { SurfaceName } from "./surfaces";
 
 const LOAD_RADIUS = 700;
 /** Xa hơn bán kính tải để đi qua lại ranh giới không tải đi tải lại. */
 const KEEP_RADIUS = 850;
 const PARALLEL = 4;
 
-export type SurfaceName = "road" | "sidewalk" | "ground" | "water" | "bridge" | "marking" | "building" | "landmark";
-
-function createMaterials(): Record<SurfaceName, THREE.Material> {
-  const plain = (options: THREE.MeshLambertMaterialParameters = {}) => new THREE.MeshLambertMaterial({ vertexColors: true, ...options });
-  return {
-    road: plain(), sidewalk: plain(), ground: plain(), water: plain(), bridge: plain(), building: plain(), landmark: plain(),
-    // Vạch sơn nổi 2 cm: kéo về phía camera để nhìn xa không bị nhấp nháy với mặt đường.
-    marking: plain({ polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
-  };
-}
+/** Những lưới đổ bóng. Mặt đường, vỉa hè thấp nên bóng của chúng không ai thấy. */
+const CASTERS: ReadonlySet<string> = new Set(["building", "landmark", "bridge"]);
 
 /** Giữ các ô gần camera trong bộ nhớ, giải phóng ô xa. */
 export class TileStreamer {
   readonly group = new THREE.Group();
   private readonly loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-  private readonly materials = createMaterials();
   private readonly loaded = new Map<string, THREE.Object3D>();
   private readonly pending = new Set<string>();
   private wanted = new Set<string>();
 
-  constructor(private readonly manifest: Manifest, private readonly base: string) {}
+  constructor(private readonly manifest: Manifest, private readonly base: string, private readonly materials: Record<SurfaceName, THREE.Material>) {}
+
+  /** Một tam giác suy biến cho mỗi vật liệu, để shader dịch xong trong lúc tải. Thiếu bước này, ô đầu tiên có cầu làm khựng 0,2 giây giữa cuộc đua. */
+  warmUp(): THREE.Object3D {
+    const geometry = new THREE.BufferGeometry(), rig = new THREE.Group();
+    for (const [name, size] of [["position", 3], ["normal", 3], ["color", 4]] as const) geometry.setAttribute(name, new THREE.BufferAttribute(new Float32Array(3 * size), size));
+    for (const material of Object.values(this.materials)) { const mesh = new THREE.Mesh(geometry, material); mesh.frustumCulled = false; mesh.receiveShadow = true; rig.add(mesh); }
+    return rig;
+  }
 
   /** Công trình chính luôn hiện, dù ở xa. */
   async loadLandmarks(): Promise<void> {
-    this.group.add(await this.fetch("landmarks.glb"));
+    const marks = await this.fetch("landmarks.glb"); marks.traverse((node) => node.layers.enable(MIRRORED)); this.group.add(marks);
   }
 
   get idle(): boolean {
@@ -100,6 +101,7 @@ export class TileStreamer {
       if (!(node instanceof THREE.Mesh)) return;
       (node.material as THREE.Material).dispose();
       node.material = this.materials[node.name as SurfaceName] ?? this.materials.ground;
+      node.castShadow = CASTERS.has(node.name); node.receiveShadow = true;
     });
     scene.updateMatrixWorld(true);
     scene.traverse((node) => { node.matrixAutoUpdate = false; });

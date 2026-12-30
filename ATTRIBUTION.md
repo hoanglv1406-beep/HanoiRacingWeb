@@ -25,6 +25,21 @@ Dữ liệu dẫn xuất trong `data/geojson` và `public/map` theo ODbL 1.0: n�
   Bản GLB lấy từ kho công khai [Idle-Car-Empire](https://github.com/zazochannel-art/Idle-Car-Empire) (đã nén sẵn) vì Sketchfab bắt đăng nhập mới cho tải; tên tác giả và giấy phép ghi trong chính tệp đó và đã đối chiếu với trang Sketchfab ngày 2026-12-29.
   Đã sửa: tách riêng hai xe, đổi trục, sơn lại sedan từ vàng ô liu sang bạc, đổi kính, thay vô lăng, tách đèn phanh và đèn lùi, thêm mặt đồng hồ. Dựng lại bằng `node scripts/build-pack-cars.mjs`.
 
+## Bầu trời, chất liệu, cây
+Tất cả lấy từ [Poly Haven](https://polyhaven.com), giấy phép [CC0](https://polyhaven.com/license): không bắt buộc ghi công, vẫn ghi để biết nguồn. Tải lại bằng `node scripts/fetch-assets.mjs`.
+| Bản gốc | Dùng để | Đã sửa |
+| --- | --- | --- |
+| [Kloofendal 48d Partly Cloudy (Pure Sky)](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky), Greg Zaal | Bầu trời, ánh sáng tán xạ, ảnh phản chiếu trên xe và mặt hồ | Xoay theo hướng nắng của game, giảm màu, thêm mù chân trời (`tools/look/sky.py`) |
+| [Asphalt 04](https://polyhaven.com/a/asphalt_04), Jenelle van Heerden, Sergej Majboroda | Mặt nhựa đường, 4,04 m một ô như ngoài đời | Khử vùng sáng tối lớn, trộn hai góc để không lộ lặp |
+| [Aerial Asphalt 01](https://polyhaven.com/a/aerial_asphalt_01), Rob Tuytel | Mảng loang lổ cỡ 30 m trên mặt đường | Chỉ lấy độ sáng |
+| [Granite Tile 04](https://polyhaven.com/a/granite_tile_04), Amal Kumar | Vỉa hè lát gạch 40 x 40 cm | Khử màu nâu, đậm nhạt từng viên |
+| [Leafy Grass](https://polyhaven.com/a/leafy_grass), Charlotte Baglioni | Thảm cỏ | Đổi màu |
+| [Japanese Camphor Bark](https://polyhaven.com/a/japanese_camphor_bark), Charlotte Baglioni | Vỏ cây | Khử màu |
+| [Island Tree 02](https://polyhaven.com/a/island_tree_02), Rob Tuytel, Rico Cilliers | Khóm lá của cây tán rộng, cây phố | Chụp khóm lá thành ảnh (`scripts/build-leaves.mjs`), đổi màu; thân và dáng cây do `src/world/treeShapes.ts` dựng |
+| [Jacaranda Tree](https://polyhaven.com/a/jacaranda_tree), Rico Cilliers, Rob Tuytel | Khóm lá của cây tán dẹt | Như trên |
+
+Nắp cống, hố thu nước, vết vá, vết dầu, vệt lốp, vết nứt do `tools/look/surfaces.py` tự vẽ. Khóm cỏ, khóm hoa do `tools/look/plants.py` tự vẽ. Cột đèn, ghế đá do `src/world/streetProps.ts` tự dựng.
+
 ## Âm thanh
 Tiếng va, quẹt, lốp rít được tổng hợp trong `src/view/carAudio.ts`, không dùng file của ai.
 
@@ -32,4 +47,4 @@ Tiếng va, quẹt, lốp rít được tổng hợp trong `src/view/carAudio.ts
 [Barlow Semi Condensed](https://github.com/jpt/barlow), © 2017 The Barlow Project Authors, giấy phép SIL Open Font License 1.1, lấy qua gói `@fontsource/barlow-semi-condensed`.
 
 ## Phần mềm
-three.js (MIT), Rapier (Apache-2.0), meshoptimizer (MIT), glTF Transform (MIT), Basis Universal transcoder trong `public/basis` (Apache-2.0).
+three.js (MIT), Rapier (Apache-2.0), meshoptimizer (MIT), glTF Transform (MIT), ktx2-encoder (MIT, chỉ dùng khi nén ảnh), Basis Universal transcoder trong `public/basis` (Apache-2.0).
