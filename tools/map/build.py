@@ -5,6 +5,7 @@ Chạy: npm run map (gồm cả bước nén GLB).
 from __future__ import annotations
 
 import json
+import pickle
 import shutil
 import sys
 import time
@@ -377,6 +378,8 @@ def separate(mass):
 
 
 def add_buildings(tiles, mass, height):
+    """Khối trơn: dùng cho va chạm, đo tuyến đua và kiểm tra. Nhà hiện trong game do houses.py dựng từ cùng các khối này (mass.pkl)."""
+    kept = []
     for b in mass:
         mesh = Mesh()
         seed = int("".join(ch for ch in b["id"] if ch.isalnum())[-6:], 36)
@@ -389,11 +392,13 @@ def add_buildings(tiles, mass, height):
             ground = height.terrain(xy[:, 0], xy[:, 1])
             top = float(ground.mean()) + b["height"]
             low = float(ground.min()) - 0.3 if b["low"] is None else float(ground.mean()) + b["low"]
+            kept.append(dict(id=b["id"], poly=shapely.geometry.polygon.orient(poly), ground=ground, low=low, top=top, raised=b["low"] is not None, origin=b["origin"], tags={k: b["tags"].get(k) for k in ("name", "building", "building:levels", "amenity", "office", "tourism")}))
             extrude(mesh, poly, low, top, np.clip(WALLS[seed % len(WALLS)] * shade, 0, 1), ROOFS[seed % len(ROOFS)], underside=b["low"] is not None)
             tx, tz = tile_of(c.x, c.y)
             target = tiles.meshes[(tx, tz)]["building"]
         if mesh.p:
             target.p += mesh.p; target.n += mesh.n; target.c += mesh.c
+    (BUILD / "mass.pkl").write_bytes(pickle.dumps(kept))
 
 
 # ---------------------------------------------------------------- mạng đường cho game
@@ -491,6 +496,7 @@ def main() -> None:
     log(f"tách nhà chồng nhau: {cut} nhà bị cắt, bỏ {removed:.0f} m2 trùng")
     add_buildings(tiles, mass, height)
     log(f"nhà: {len(mass)} khối, {dict(stats)}")
+    (BUILD / "spots.json").write_text(json.dumps({"water": height.water_level}))
     spot = lambda p: float(height.terrain([p.x], [p.y])[0]) + KERB
     landmark_mesh, spots = landmarks.build(osm, spot)
 

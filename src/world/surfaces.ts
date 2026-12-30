@@ -5,7 +5,7 @@ import type { KTX2Loader } from "three/examples/jsm/loaders/KTX2Loader.js";
  * Chất liệu mặt đất. Lưới của map không có UV: mọi ảnh đặt theo tọa độ thật (mét), đúng cỡ ngoài đời, khít qua ranh giới các ô.
  * Ảnh chi tiết có màu trung bình 0,5 và được nhân với màu của map, xem tools/look/surfaces.py.
  */
-export type SurfaceName = "road" | "sidewalk" | "ground" | "water" | "bridge" | "marking" | "building" | "landmark";
+export type SurfaceName = "road" | "sidewalk" | "ground" | "water" | "bridge" | "marking" | "building" | "landmark" | "kit";
 export type SurfaceTextures = Record<"asphalt_c" | "asphalt_n" | "paving_c" | "paving_n" | "grass_c" | "grass_n" | "macro" | "decal_c" | "decal_n", THREE.Texture>;
 
 const TEXTURES = ["asphalt_c", "asphalt_n", "paving_c", "paving_n", "grass_c", "grass_n", "macro", "decal_c", "decal_n"] as const;
@@ -52,17 +52,24 @@ export const TURF = `
   }
 `;
 
-interface Recipe { uniforms: Record<string, THREE.Texture>; head: string; /** Sửa `diffuseColor`, đặt `bump` (pháp tuyến theo trục thế giới) và `rough`. */ body: string }
+interface Recipe { uniforms: Record<string, THREE.Texture>; vertexHead?: string; vertexBody?: string; head: string; /** Sửa `diffuseColor`, đặt `bump` (pháp tuyến theo trục thế giới), `rough` và `shine` (0..1, kính). */ body: string }
 
-const patch = (material: THREE.MeshStandardMaterial, name: string, macro: THREE.Texture, { uniforms, head, body }: Recipe): THREE.MeshStandardMaterial => {
+export const patch = (material: THREE.MeshStandardMaterial, name: string, macro: THREE.Texture, { uniforms, vertexHead = "", vertexBody = "", head, body }: Recipe): THREE.MeshStandardMaterial => {
   material.onBeforeCompile = (shader) => {
     shader.uniforms.tMacro = { value: macro };
     for (const [key, value] of Object.entries(uniforms)) shader.uniforms[key] = { value };
-    shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vPlace; varying vec3 vUpward;")
-      .replace("#include <project_vertex>", "#include <project_vertex>\nvPlace = (modelMatrix * vec4(transformed, 1.0)).xyz; vUpward = mat3(modelMatrix) * normal;");
+    shader.vertexShader = shader.vertexShader.replace("#include <common>", `#include <common>\nvarying vec3 vPlace; varying vec3 vUpward;${vertexHead}`)
+      .replace("#include <project_vertex>", `#include <project_vertex>
+#ifdef USE_INSTANCING
+  mat4 put = modelMatrix * instanceMatrix;
+#else
+  mat4 put = modelMatrix;
+#endif
+vPlace = (put * vec4(transformed, 1.0)).xyz; vUpward = mat3(put) * normal;${vertexBody}`);
     shader.fragmentShader = shader.fragmentShader.replace("#include <common>", `#include <common>\n${HEAD}${head}`)
-      .replace("#include <color_fragment>", `#include <color_fragment>\nvec3 facing = normalize(vUpward), bump = facing; float rough = roughness;\n${body}`)
+      .replace("#include <color_fragment>", `#include <color_fragment>\nvec3 facing = normalize(vUpward), bump = facing; float rough = roughness, shine = 0.0;\n${body}`)
       .replace("#include <roughnessmap_fragment>", "float roughnessFactor = rough;")
+      .replace("#include <metalnessmap_fragment>", "float metalnessFactor = metalness + shine * 0.35;")
       .replace("#include <normal_fragment_maps>", "normal = normalize((viewMatrix * vec4(bump, 0.0)).xyz);");
   };
   material.customProgramCacheKey = () => name;
@@ -70,14 +77,14 @@ const patch = (material: THREE.MeshStandardMaterial, name: string, macro: THREE.
 };
 
 /** Đá granit và xi măng: hạt mịn lấy từ ảnh nhiễu, dùng cho bó vỉa, kè, mặt đứng. */
-const STONE = `
+export const STONE = `
   vec3 stoneTone(vec2 at) {
     vec3 fine = texture2D(tMacro, at / 1.3).rgb, wide = texture2D(tMacro, at / 9.0).rgb;
     return vec3(1.0 + (fine.b - 0.5) * 0.42 + (wide.g - 0.5) * 0.3);
   }
 `;
 
-export function createSurfaces(t: SurfaceTextures, anisotropy: number, water: THREE.Material): Record<SurfaceName, THREE.Material> {
+export function createSurfaces(t: SurfaceTextures, anisotropy: number, water: THREE.Material, building: THREE.Material, kit: THREE.Material): Record<SurfaceName, THREE.Material> {
   setAnisotropy(t, anisotropy);
   const plain = (options: THREE.MeshStandardMaterialParameters = {}) => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, ...options });
   const asphalt = { tAsphalt: t.asphalt_c, tAsphaltN: t.asphalt_n };
@@ -114,7 +121,7 @@ export function createSurfaces(t: SurfaceTextures, anisotropy: number, water: TH
       } else { vec3 tone; asphalt(vPlace.xz * 1.3, tone, bump, rough); diffuseColor.rgb *= mix(vec3(1.0), tone, 0.8); }` }),
     bridge: patch(plain(), "cầu", t.macro, { uniforms: {}, head: STONE, body: `
       diffuseColor.rgb *= stoneTone(abs(facing.y) > 0.5 ? vPlace.xz : vec2(vPlace.x + vPlace.z, vPlace.y));` }),
-    water, building: plain(), landmark: plain(),
+    water, building, kit, landmark: plain(),
   };
 }
 

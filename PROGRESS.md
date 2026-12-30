@@ -30,6 +30,9 @@ Cập nhật: 2026-12-30
 | --- | --- | --- | --- | --- |
 | Trước khi sửa | 142,9 | 80,6 | 261 | 1,24 triệu |
 | 1. Cây, nắng, cỏ, đảo Tháp Rùa | 143,9 | 135,6 | 242 | 1,14 triệu |
+| 2. Mặt tiền nhà | 144,0 | 138,6 | 259 | 1,33 triệu |
+
+Mục 2: 9.789 khối nhà có cửa, tầng, vết ố bằng một shader và một bảng cửa tự vẽ (`tools/look/facades.py`), không thêm lượt vẽ cho nhà thường. 213 nhà cách tim tuyến dưới 45 m có phần nhô ra (`tools/map/houses.py`): 229 biển hiệu, 78 biển dọc, 263 cục nóng, 117 bồn nước, 948 dây. Không còn cặp nhà kề nhau nào giống hệt. `colliders.json` và `roads.json` giống hệt bản cũ từng byte; 3/3 cuộc đua AI về đích.
 
 ## Kết quả GĐ4 phần A: ánh sáng, mặt đường, cây, mặt hồ
 FPS khi 6 xe thể thao bám sát, 1920x1080, RTX 4050, mỗi lượt 13 giây (`scripts/fps-race.mjs`):

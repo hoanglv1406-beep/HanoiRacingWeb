@@ -79,6 +79,23 @@ Chỉ lấy vị trí thật khi OSM có; phần còn lại do `tools/map/dress.
 - Chỉ cây cao từ 10,5 m và cột đèn đường có va chạm. Cây nhỏ hơn, ghế đá, bồn hoa thì xe đi xuyên qua.
 - Nắp cống, hố thu nước, vết vá, vết dầu, vệt lốp trên mặt đường là rải ngẫu nhiên theo làn.
 
+## Mặt tiền nhà (GĐ4 phần B): SUY ĐOÁN
+OSM không ghi kiểu nhà, màu tường, cửa hay biển hiệu. `tools/map/houses.py` chọn theo diện tích, chiều cao, khu vực; không phải khảo sát, không lấy từ Google.
+
+| Kiểu | Số khối | Quy tắc |
+| --- | --- | --- |
+| Nhà ống | 5.648 | Mặc định cho nhà dưới 250 m2 |
+| Nhà phố cổ, cửa chớp, đa số mái ngói | 3.479 | Phía bắc và tây bắc hồ, cao dưới 11,6 m |
+| Biệt thự Pháp | 416 | Phía nam và đông hồ, cao dưới 12,5 m |
+| Nhà cơ quan, khách sạn | 193 | Trên 420 m2, hoặc tên trên OSM là cơ quan, ngân hàng, khách sạn |
+| Cao ốc kính | 29 | Cao trên 27 m và rộng trên 250 m2 |
+| Đền, bia, tháp | 24 | Theo tên trên OSM |
+
+- Số tầng tính ngược từ chiều cao nhà, mà chiều cao đa số cũng là ước lượng, nên số tầng không chắc đúng ngoài đời.
+- Mọi tên trên biển hiệu là hư cấu; cửa hàng ở mỗi nhà không phải cửa hàng thật.
+- Tum, bồn nước, mái tôn, cục nóng, dây điện đặt ngẫu nhiên. Dây điện quanh hồ ngoài đời phần lớn đã hạ ngầm.
+- Tum và mái tôn cao hơn đỉnh khối nhà tới 2,7 m; chúng không có va chạm và không đổi chiều cao đã ghi.
+
 ## Độ chính xác của chính OSM
 So 41 nhà lớn với footprint Microsoft vẽ từ ảnh vệ tinh: lệch trung vị 2,6 m; nhìn chung OSM nằm lệch khoảng 0,9 m về phía tây và 0,9 m về phía nam so với Microsoft. Đây là sai khác giữa hai nguồn, không biết nguồn nào đúng hơn. Các sai số trong báo cáo GĐ1 là so với OSM, chưa phải so với đo đạc thực địa.
 

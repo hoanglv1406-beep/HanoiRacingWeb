@@ -21,6 +21,10 @@
     "three": "^0.188.0"
   },
   "devDependencies": {
+    "@fontsource/be-vietnam-pro": "^6.0.2",
+    "@fontsource/lobster": "^6.0.2",
+    "@fontsource/oswald": "^6.0.2",
+    "@fontsource/playfair-display": "^6.0.2",
     "@gltf-transform/core": "^4.5.1",
     "@gltf-transform/extensions": "^4.5.1",
     "@gltf-transform/functions": "^4.5.1",

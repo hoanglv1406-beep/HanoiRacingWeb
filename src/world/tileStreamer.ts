@@ -12,7 +12,7 @@ const KEEP_RADIUS = 850;
 const PARALLEL = 4;
 
 /** Những lưới đổ bóng. Mặt đường, vỉa hè thấp nên bóng của chúng không ai thấy. */
-const CASTERS: ReadonlySet<string> = new Set(["building", "landmark", "bridge"]);
+const CASTERS: ReadonlySet<string> = new Set(["building", "landmark", "bridge", "kit"]);
 
 /** Giữ các ô gần camera trong bộ nhớ, giải phóng ô xa. */
 export class TileStreamer {

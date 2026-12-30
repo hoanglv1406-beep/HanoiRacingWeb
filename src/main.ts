@@ -37,6 +37,7 @@ import { groundHeight, type Manifest, type RoadGraph, RoadIndex, toLatLon } from
 import { type DressFile, Dressing } from "./world/dress";
 import { Foliage, loadFoliageTextures } from "./world/foliage";
 import { Lake, MIRRORED } from "./world/lake";
+import { createHouseMaterial, createHouseProps, createKitMaterial, type HouseFile, loadHouseTextures } from "./world/houses";
 import { createSurfaces, loadSurfaceTextures, setAnisotropy } from "./world/surfaces";
 import { KTX2Loader } from "three/examples/jsm/loaders/KTX2Loader.js";
 import { TileStreamer } from "./world/tileStreamer";
@@ -127,7 +128,7 @@ async function start(status: HTMLElement, help: HTMLElement, loading: HTMLElemen
   const gpu = readGpu(renderer.getContext());
   let loaded = 0;
   /** Đếm từng phần đã tải xong để thanh tải nhích lên. */
-  const part = <T>(job: Promise<T>): Promise<T> => job.then((result) => { loading.querySelector("progress")!.value = ++loaded / 17; return result; });
+  const part = <T>(job: Promise<T>): Promise<T> => job.then((result) => { loading.querySelector("progress")!.value = ++loaded / 19; return result; });
   const say = (text: string) => { loading.querySelector("span")!.textContent = text; };
 
   const sky = createSky(await part(new THREE.TextureLoader().loadAsync(`${import.meta.env.BASE_URL}look/sky.webp`))), daylight = bakeEnvironment(renderer, sky, false), shine = bakeEnvironment(renderer, sky, true);
@@ -135,8 +136,8 @@ async function start(status: HTMLElement, help: HTMLElement, loading: HTMLElemen
   const loadView = (model: CarModel, spec = model.spec) => CarView.load(`${import.meta.env.BASE_URL}cars/${model.file}`, ktx, spec, shine);
   let model = CARS[0]!;
   say("Đang tải bản đồ và ba xe");
-  const [manifest, graph, loop, solids, water, dress, textures, plants, garage] = await Promise.all([
-    part(getJson<Manifest>("manifest.json")), part(getJson<RoadGraph>("roads.json")), part(getJson<RaceLoop>("race_loop.json")), part(getJson<ColliderFile>("colliders.json")), part(getJson<[number, number][][]>("water.json")), part(getJson<DressFile>("dress.json")), part(loadSurfaceTextures(ktx, import.meta.env.BASE_URL)), part(loadFoliageTextures(ktx, import.meta.env.BASE_URL)),
+  const [manifest, graph, loop, solids, water, dress, textures, plants, houseFile, houseTextures, garage] = await Promise.all([
+    part(getJson<Manifest>("manifest.json")), part(getJson<RoadGraph>("roads.json")), part(getJson<RaceLoop>("race_loop.json")), part(getJson<ColliderFile>("colliders.json")), part(getJson<[number, number][][]>("water.json")), part(getJson<DressFile>("dress.json")), part(loadSurfaceTextures(ktx, import.meta.env.BASE_URL)), part(loadFoliageTextures(ktx, import.meta.env.BASE_URL)), part(getJson<HouseFile>("houses.json")), part(loadHouseTextures(ktx, import.meta.env.BASE_URL)),
     Promise.all(CARS.map(async (car) => [car.id, await part(loadView(car))] as const)), part(RAPIER.init()),
     // Biển trên cổng xuất phát vẽ bằng canvas nên phải có phông trước.
     part(document.fonts.load(`700 40px ${UI_FONT}`, "XUẤT PHÁT")),
@@ -154,10 +155,11 @@ async function start(status: HTMLElement, help: HTMLElement, loading: HTMLElemen
 
   ktx.dispose(); // chỉ tắt các luồng giải mã
   const lake = new Lake(manifest.waterLevel, water, sky.material.uniforms.map!.value as THREE.Texture, fog); sky.layers.enable(MIRRORED); sun.layers.enable(MIRRORED);
-  const tiles = new TileStreamer(manifest, BASE, createSurfaces(textures, 8, lake.material)), dressing = new Dressing(dress, textures, manifest.waterLevel, manifest.tileSize);
+  const kit = createKitMaterial(houseTextures, textures.macro);
+  const tiles = new TileStreamer(manifest, BASE, createSurfaces(textures, 8, lake.material, createHouseMaterial(houseTextures, textures.macro), kit)), dressing = new Dressing(dress, textures, manifest.waterLevel, manifest.tileSize);
   const centerlines = createCenterlines(graph);
   const foliage = new Foliage(dress, plants, manifest, renderer, textures.macro);
-  scene.add(tiles.group, dressing.group, foliage.group, centerlines);
+  scene.add(tiles.group, createHouseProps(houseFile, kit), dressing.group, foliage.group, centerlines);
   for (const each of views3d.values()) scene.add(each.root, each.shadow);
   const track = new Track(loop, graph), props = createRaceProps(track), barriers = new BarrierColliders(world, track);
   const ghosts = new Map(CARS.map(({ id, spec: base }) => [id, views3d.get(id)!.createGhost(base)]));

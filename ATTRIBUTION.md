@@ -44,5 +44,9 @@ Tiếng va, quẹt, lốp rít được tổng hợp trong `src/view/carAudio.ts
 ## Phông chữ
 [Barlow Semi Condensed](https://github.com/jpt/barlow), © 2017 The Barlow Project Authors, giấy phép SIL Open Font License 1.1, lấy qua gói `@fontsource/barlow-semi-condensed`.
 
+Biển hiệu nhà phố (đã vẽ sẵn thành ảnh `kit_c.ktx2`, game không tải các phông này), đều theo SIL OFL 1.1: [Be Vietnam Pro](https://github.com/bettergui/BeVietnamPro) © 2021, [Lobster](https://github.com/impallari/The-Lobster-Font) © 2010, [Oswald](https://github.com/googlefonts/OswaldFont) © 2016, [Playfair Display](https://github.com/clauseggers/Playfair-Display) © 2017, các Project Authors tương ứng.
+
+Bảng cửa, biển hiệu, lan can, bạt che do dự án tự vẽ bằng code. Tên cửa hiệu là hư cấu.
+
 ## Phần mềm
 three.js (MIT), Rapier (Apache-2.0), meshoptimizer (MIT), glTF Transform (MIT), ktx2-encoder (MIT, chỉ dùng khi nén ảnh), Basis Universal transcoder trong `public/basis` (Apache-2.0).
