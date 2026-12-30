@@ -42,7 +42,7 @@ LOOKS = {
     "tube": [(ALU, ROLL), (CAGED, ROLL_COLOR), (BALCONY, SHOP), (MODERN, SHOP), (WOODEN, FOLD), (TRIPLE, ROLL), (BALCONY, FOLD), (TRIPLE, SHOP), (ALU, FOLD), (MODERN, ROLL_COLOR), (WOODEN, SHOP), (BALCONY, ROLL)],
     "old": [(SHUT, PLANKS), (SHUT_BROWN, PLANKS), (SHUT_TALL, SHOP), (SHUT_ARCH, FOLD), (WOODEN, PLANKS), (SHUT, SHOP), (SHUT_TALL, FOLD), (SHUT_BROWN, SHOP)],
     "villa": [(FR, BARRED), (FR_ARCH, ARCH_DOOR), (FR_DOOR, BARRED), (FR, ARCH_DOOR)],
-    "office": [(FINS, ENTRANCE), (PANEL, BARRED), (RIBBON, ENTRANCE), (SLOTS, BARRED), (PANEL, ENTRANCE), (COMPOSITE, ENTRANCE)],
+    "office": [(FINS, ENTRANCE), (PANEL, ENTRANCE), (RIBBON, ENTRANCE), (SLOTS, ENTRANCE), (COMPOSITE, ENTRANCE)],
     "hotel": [(MODERN, ENTRANCE), (PANEL, ENTRANCE), (FR_DOOR, ENTRANCE), (SLOTS, ENTRANCE)],
     "tower": [(G_BLUE, ENTRANCE), (G_GREY, ENTRANCE), (G_BRONZE, ENTRANCE), (COMPOSITE, ENTRANCE)],
     "temple": [(SMALL, PLANKS)], "stone": [(255, 255)],
@@ -256,13 +256,13 @@ def raise_house(b, walls):
         long, kind = w["long"], w["kind"]; upper, ground_cell = b["look"]; up = down = 0; room = max(long - 2 * margin, 0.1)
         if long > 1.6 and kind in ("front", "court"):
             up, down = max(1, round(room / target)), max(1, round(room / lower))
-            if kind == "court" and ground_cell in (ROLL, ROLL_COLOR, SHOP, FOLD, ENTRANCE): ground_cell = BARRED
+            if kind == "court" and ground_cell in (ROLL, ROLL_COLOR, SHOP, FOLD): ground_cell = BARRED
             if style == "villa": down = up
         elif long > 2.2 and kind in ("back", "slit"):
             if style == "tower": up = down = max(1, round(room / target))
             else:
                 if style in ("tube", "old"): upper = [ALU, SMALL, BLOCKS, CAGED][(b["seed"] // 5 + len(b["walls"])) % 4] if kind == "back" else SMALL
-                up = max(1, round(room / (3.6 if kind == "back" else 5.5))); down = up; ground_cell = BARRED
+                up = max(1, round(room / (3.6 if kind == "back" else 5.5))); down = up; ground_cell = ground_cell if ground_cell == ENTRANCE else BARRED  # nhà cơ quan: kính quanh cả tầng trệt
         if style == "stone" and b["look"][0] == 255: up = down = 0
         if ground_cell == 255: down = 0
         up, down = min(up, 250), min(down, 250); w["up"], w["down"], w["room"], w["cells"] = up, down, room, (upper, ground_cell)
@@ -377,7 +377,7 @@ def decorate(b, w, kit, more, rng):
             if s is None: continue
             at, u = s
             if rng.random() < 0.82 and wide > 1.6:
-                d = low_balcony + 0.04 if low_balcony else 0.12; z = gh - 0.3 if low_balcony else (gh - high * 0.55 if count else crown - high - 0.05); cell = SIGNS[SIGN_ORDER[more.signs % len(SIGNS)]]; more.signs += 1
+                d = low_balcony + 0.04 if low_balcony else 0.12; z = gh - 0.3 if low_balcony else (gh - high * 0.55 if count else crown - high - (0.46 if b["roof"] else 0.22)); cell = SIGNS[SIGN_ORDER[more.signs % len(SIGNS)]]; more.signs += 1
                 kit.box(at, u - wide / 2, u + wide / 2, d, d + 0.1, z, z + high, IRON, SMOOTH, skip="fb"); kit.quad(at(u - wide / 2, d + 0.1, z), at(u + wide / 2, d + 0.1, z), at(u + wide / 2, d + 0.1, z + high), at(u - wide / 2, d + 0.1, z + high), np.ones(3), ATLAS, Kit.atlas(cell))
             if rng.random() < 0.55 and clear > 3 and not low_balcony:
                 z, out, half = gh * 0.79, rng.uniform(0.9, 1.35), lane / 2 - 0.08; a, c = at(u - half, 0.02, z), at(u + half, 0.02, z); drop = np.array([0, 0, -0.42]); o = at(0, out, 0) - at(0, 0, 0)
