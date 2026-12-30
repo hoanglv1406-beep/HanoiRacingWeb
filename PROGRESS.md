@@ -32,11 +32,14 @@ Cập nhật: 2026-12-30
 | 1. Cây, nắng, cỏ, đảo Tháp Rùa | 143,9 | 135,6 | 242 | 1,14 triệu |
 | 2. Mặt tiền nhà | 144,0 | 138,6 | 259 | 1,33 triệu |
 | 3. Sáu công trình riêng | 144,0 | 138,2 | 265 | 1,31 triệu |
+| 4. Nút đo hiệu năng | 144,0 | 138,0 | 262 | 1,25 triệu |
 
 Mục 2: 9.789 khối nhà có cửa, tầng, vết ố bằng một shader và một bảng cửa tự vẽ (`tools/look/facades.py`), không thêm lượt vẽ cho nhà thường. 213 nhà cách tim tuyến dưới 45 m có phần nhô ra (`tools/map/houses.py`): 229 biển hiệu, 78 biển dọc, 263 cục nóng, 117 bồn nước, 948 dây. Không còn cặp nhà kề nhau nào giống hệt. `colliders.json` và `roads.json` giống hệt bản cũ từng byte; 3/3 cuộc đua AI về đích.
 
 Mục 3: `tools/map/monuments.py` dựng Tháp Rùa, cầu Thê Húc, đền Ngọc Sơn (kèm lầu Đắc Nguyệt, đình Trấn Ba, Đài Nghiên), Tháp Bút, khối góc Bưu điện, Tràng Tiền Plaza, Nhà hát Lớn. Mỗi cái có bản gần 2,7 đến 7,6 nghìn tam giác và bản xa 1,2 đến 2,9 nghìn, đổi ở khoảng 130 m; tổng tải 1,4 MB. Khối va chạm cũ giữ nguyên, `colliders.json` không đổi. Tâm sáu công trình lệch OSM dưới 0,3 m. Sửa chóp Tràng Tiền từ góc tây nam sang đúng mặt vát nhìn ra hồ.
 OSM ngày 30/12/2026: đầu bắc hồ không có nhà nào mới hay bị xóa so với bản đang dùng. Tòa "Hàm cá mập" (1-3-5 Đinh Tiên Hoàng, phá xong 8/2025) không có trong game, chỗ đó là đất trống.
+
+Mục 4: Cài đặt có "Đo hiệu năng" (`src/core/bench.ts`): 60 giây đua 6 xe ở mức đang chọn, rồi 6 giây không vẽ gì để đo riêng cái máy. Khung khựng tính là do game nếu CPU hoặc card đồ họa của game cũng chậm theo, do máy nếu game làm xong đúng nhịp mà khung vẫn tới muộn, còn lại ghi "chưa rõ". Đã thử trong Chrome: ba khung cố tình làm khựng đều bị tính là do game. Trường hợp máy bận mới thử bằng số giả lập trong `tests/bench.test.ts`. Chỉ mở được từ menu chính, không mở được khi đang dở cuộc đua.
 
 ## Kết quả GĐ4 phần A: ánh sáng, mặt đường, cây, mặt hồ
 FPS khi 6 xe thể thao bám sát, 1920x1080, RTX 4050, mỗi lượt 13 giây (`scripts/fps-race.mjs`):

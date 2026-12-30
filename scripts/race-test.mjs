@@ -6,6 +6,7 @@
 //   node scripts/race-test.mjs ai [mã xe] [tron]   đua với 5 xe AI từ menu tới bảng kết quả, HUD, minimap, đua lại, về menu; chụp ảnh (khoảng 1 phút)
 //   node scripts/race-test.mjs vaxe          giữ ga húc đuôi xe trước bằng phím thật: có tia lửa, không dính, không bay (khoảng 25 giây)
 //   node scripts/race-test.mjs ramai         10 cuộc đua AI liên tiếp trong cùng một tab, đo RAM (khoảng 1,5 phút)
+//   node scripts/race-test.mjs do            nút Đo hiệu năng trong Cài đặt, chạy trọn 60 giây; dừng giữa chừng bằng Esc (khoảng 1,6 phút)
 //   node scripts/race-test.mjs ram           vào ra menu và chạy lại 20 lần, đo RAM (khoảng 1 phút)
 import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -13,7 +14,7 @@ import { preview } from "vite";
 import { openChrome } from "./browser.mjs";
 
 const OUT = "artifacts/gd3", part = process.argv[2] ?? "menu", car = process.argv[3] ?? "sport";
-const PORT = { menu: 5201, dua: 5202, luat: 5203, ram: 5204, doixe: 5205, ai: 5206, ramai: 5207, vaxe: 5208 }[part], URL = `http://localhost:${PORT}/`;
+const PORT = { menu: 5201, dua: 5202, luat: 5203, ram: 5204, doixe: 5205, ai: 5206, ramai: 5207, vaxe: 5208, do: 5209 }[part], URL = `http://localhost:${PORT}/`;
 const problems = [], report = { checks: {} };
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 const check = (name, ok, detail = "") => { report.checks[name] = `${ok ? "đạt" : "HỎNG"} ${detail}`.trim(); if (!ok) problems.push(`${name}: ${detail}`); };
@@ -258,6 +259,27 @@ async function swaps() {
   check("Đổi xe và vào đua không khựng (dưới 34 ms)", Math.max(...worst) < 34, `${worst.join(", ")} ms`);
 }
 
+/** Nút Đo hiệu năng: Esc dừng được, đo trọn 60 giây ra bảng, cài đặt không đổi, khung cố tình làm khựng phải bị tính là do game. */
+async function benchmark() {
+  const click = (text) => page.evaluate((t) => [...document.querySelectorAll(".menu button")].find((el) => el.offsetParent && el.textContent.startsWith(t)).click(), text);
+  const saved = () => page.evaluate(() => localStorage.getItem("hanoi-racing.settings.1"));
+  await click("Cài đặt"); await wait(200); await shot("cai-dat-do"); const before = await saved();
+  await click("Đo hiệu năng"); await running(); await wait(1500); let s = await race();
+  check("Bấm Đo thì vào đua 6 xe", s.mode === "race" && s.race?.cars.length === 6, `${s.mode}, ${s.race?.cars.length} xe`);
+  await press("Escape"); s = await race(); check("Esc dừng đo, về menu", s.screen === "main" && s.mode === "menu" && !s.race, `${s.screen}, ${s.mode}`);
+  await click("Cài đặt"); await wait(200); await click("Đo hiệu năng"); await running(); await wait(20000); await shot("dang-do");
+  // Ba lần, mỗi lần bắt vòng lặp game làm thêm 60 ms việc: phải bị tính là do game.
+  await page.evaluate(() => { const { state } = window.__drive, { frames } = window.__drive, time = frames.time.bind(frames); let left = 3, next = 0; void state;
+    frames.time = (part, work) => { time(part, work); if (part === "render" && left && performance.now() > next) { const until = performance.now() + 60; while (performance.now() < until); left -= 1; next = performance.now() + 2000; } if (!left) delete frames.time; }; });
+  await page.waitForFunction(() => window.__race.state().screen === "bench", { timeout: 70000 }); await wait(300); await shot("ket-qua-do");
+  report.table = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll("section[data-screen=bench] tr")].map((r) => [r.children[0].textContent, r.children[1].textContent])));
+  report.note = await page.$eval("section[data-screen=bench] .note", (el) => el.textContent);
+  const blamed = Number(/: (\d+) do game/.exec(report.table["Khung khựng"] ?? "")?.[1] ?? 0), seconds = Number(/(\d+) giây/.exec(report.table["Mức đồ họa"] ?? "")?.[1] ?? 0);
+  check("Đo đủ 60 giây", Math.abs(seconds - 60) <= 1, `${seconds} giây`); check("Ba khung cố tình làm khựng bị tính là do game", blamed >= 3, report.table["Khung khựng"]);
+  check("Đo được GPU", / ms$/.test(report.table["Mỗi khung"]), report.table["Mỗi khung"]); check("Cài đặt đã lưu không đổi", before === await saved(), String(before));
+  await press("Escape"); check("Esc từ kết quả về Cài đặt", (await race()).screen === "settings"); await press("Escape"); check("Esc nữa về menu chính", (await race()).screen === "main");
+}
+
 mkdirSync(OUT, { recursive: true });
 try {
   server = await preview({ preview: { port: PORT, strictPort: true }, logLevel: "warn" });
@@ -267,7 +289,7 @@ try {
   page.on("requestfailed", (r) => problems.push(`requestfailed: ${r.url()}`));
   await open();
   report.gpu = (await page.evaluate(() => window.__smoke.gpu)).vendor;
-  await { menu: menus, dua: laps, luat: rules, ram: memory, doixe: swaps, ai: rivals, ramai: rivalMemory, vaxe: bump }[part]();
+  await { menu: menus, dua: laps, luat: rules, ram: memory, doixe: swaps, ai: rivals, ramai: rivalMemory, vaxe: bump, do: benchmark }[part]();
 } catch (error) { problems.push(`dừng giữa chừng: ${error.message}`); await page?.screenshot({ path: `${OUT}/loi.png` }).catch(() => undefined); } finally {
   report.problems = [...new Set(problems)];
   writeFileSync(`${OUT}/${part}${part === "dua" || part === "ai" ? `-${car}` : ""}.json`, JSON.stringify(report, null, 1));

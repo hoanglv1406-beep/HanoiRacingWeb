@@ -1,5 +1,6 @@
 import RAPIER from "@dimforge/rapier3d-compat";
 import * as THREE from "three";
+import { Bench } from "./core/bench";
 import { createFixedStep, STEP } from "./core/fixedStep";
 import { FrameLog } from "./core/frameLog";
 import { type GpuInfo, readGpu } from "./core/gpu";
@@ -296,8 +297,10 @@ async function start(status: HTMLElement, help: HTMLElement, loading: HTMLElemen
     rivals = race.racers.filter(({ you }) => !you).map((racer) => ({ id: racer.model.id, name: racer.name, car: racer.car, color: new THREE.Color(racer.color), pose: new Pose() }));
     settle();
   };
+  let bench: Bench | null = null;
+  const stopBench = () => { bench?.dispose(); bench = null; };
   const enterMenu = () => {
-    endRace(); setDriving(true); mode = "menu"; paused = false; trial = null; piloting = false; panel.close(); hideGhosts();
+    stopBench(); endRace(); setDriving(true); mode = "menu"; paused = false; trial = null; piloting = false; panel.close(); hideGhosts();
     dressTrack(true); placeAt(track.grid[0]!); showHud(false); reframe(); menu.show("main");
   };
   const restart = () => {
@@ -312,7 +315,12 @@ async function start(status: HTMLElement, help: HTMLElement, loading: HTMLElemen
     dressTrack(next !== "free"); menu.hide(); input.settle(); reframe(); restart(); showHud(true);
     if (next === "free") hud.say("Chạy tự do. Nhấn Esc để mở menu, F để bay ngắm phố");
   };
-  const pause = () => { if (mode === "menu" || menu.open) return; paused = true; document.exitPointerLock(); menu.show("pause"); menu.settle(); };
+  /** Đo hiệu năng: 6 xe đua, xe mình tự lái, ở mức đồ họa đang chọn. Lựa chọn độ khó đã lưu giữ nguyên. */
+  const measure = () => {
+    const { level, mixed } = settings; settings.level = "normal"; settings.mixed = false; play("race"); settings.level = level; settings.mixed = mixed;
+    race!.takeOver(); bench = new Bench(renderer.getContext() as WebGL2RenderingContext);
+  };
+  const pause = () => { if (mode === "menu" || menu.open) return; if (bench) { enterMenu(); return; } paused = true; document.exitPointerLock(); menu.show("pause"); menu.settle(); };
   const resume = () => { paused = false; menu.hide(); input.settle(); };
   let quality = "";
   const applySettings = () => {
@@ -325,7 +333,7 @@ async function start(status: HTMLElement, help: HTMLElement, loading: HTMLElemen
   };
   const menu = new Menu(document.body, {
     play, resume, restart: () => { menu.hide(); input.settle(); restart(); }, quit: enterMenu, car: (next) => switchCar(next),
-    record: (id) => loadRecord(localStorage, id, track.gates.length), settings: () => { applySettings(); saveSettings(localStorage, settings); },
+    record: (id) => loadRecord(localStorage, id, track.gates.length), settings: () => { applySettings(); saveSettings(localStorage, settings); }, measure,
   }, settings);
   applySettings();
   // Rời tab lúc đang đua thì tạm dừng, quay lại không bị mất vòng.
@@ -360,6 +368,7 @@ async function start(status: HTMLElement, help: HTMLElement, loading: HTMLElemen
 
   const input = new DriverInput((action) => {
     if (action === "pause") { pause(); return; }
+    if (bench) return; // đang đo thì chỉ nhận Esc
     if (trial || race) {
       if (action === "reset") giveUp();
       else if (action === "camera") hud.say(`Camera: ${chase.next()}`);
@@ -532,10 +541,17 @@ async function start(status: HTMLElement, help: HTMLElement, loading: HTMLElemen
     minimap.draw(trial !== null || race !== null, { x, z, heading: car.heading }, shown.visible ? { x: shown.position.x, z: shown.position.z, heading: 0 } : null, race?.racers.filter(({ you }) => !you).map(({ car: { current: { position } }, color }) => ({ x: position.x, z: position.z, color })));
   };
 
-  let last = performance.now(), sinceStream = 1, sinceHud = 0, sinceGauge = 1, hudFrames = 0, waiting = true;
+  let last = performance.now(), sinceStream = 1, sinceHud = 0, sinceGauge = 1, hudFrames = 0, waiting = true, benchLeft = 0;
   renderer.setAnimationLoop((now) => {
     const dt = Math.min((now - last) / 1000, 0.1);
     last = now; frames.frame(now);
+    if (bench) {
+      const { stage } = bench; bench.begin(now, race?.running ?? false);
+      if (bench.stage === "done") { const result = bench.result(); enterMenu(); menu.showBench(result, /NVIDIA [^,(]*|AMD [^,(]*|Intel[^,]*/.exec(gpu.renderer.replace("ANGLE (NVIDIA, ", ""))?.[0].trim() ?? gpu.renderer); return; }
+      const left = bench.left(now), text = bench.stage === "racing" ? `Đang đo, còn ${left} giây. Esc để dừng` : bench.stage === "idle" ? "Kiểm tra máy lúc không vẽ gì, chờ 6 giây" : "Chuẩn bị đo";
+      if (stage !== bench.stage || (bench.stage === "racing" && left !== benchLeft)) { benchLeft = left; hud.say(text); }
+      if (bench.stage === "idle") { input.poll(false); return; } // giữ nguyên hình cuối
+    }
     if (menu.open) menu.poll(now); else input.poll(driving);
     const moving = paused ? 0 : dt;
     for (let i = 1; i < (rehearsal === "đang chạy" ? REHEARSAL_SPEED : window.__race!.speed); i += 1) advance(moving);
@@ -575,7 +591,8 @@ async function start(status: HTMLElement, help: HTMLElement, loading: HTMLElemen
     hazeAt(fog, camera.position.y);
     // Đếm gộp lượt vẽ phản chiếu lẫn lượt chính.
     renderer.info.reset();
-    frames.time("render", () => { lake.update(moving, renderer, scene, planHalf ? plan : camera, (on) => foliage.flat(on)); renderer.render(scene, planHalf ? plan : camera); });
+    const paint = () => { lake.update(moving, renderer, scene, planHalf ? plan : camera, (on) => foliage.flat(on)); renderer.render(scene, planHalf ? plan : camera); };
+    frames.time("render", () => { if (bench) bench.draw(paint); else paint(); });
     smoke.frames += 1;
     // Màn hình tải chỉ mất khi map quanh xe đã đủ và xe đã đứng trên đường.
     if (waiting && rehearsal !== "xong" && smoke.frames > 10 && onGround && tiles.idle) rehearse();
@@ -591,6 +608,7 @@ async function start(status: HTMLElement, help: HTMLElement, loading: HTMLElemen
         + (gpu.vendor === "nvidia" ? "Card NVIDIA" : `KHÔNG phải card NVIDIA: ${gpu.renderer}`);
       sinceHud = 0; hudFrames = 0;
     }
+    bench?.end(renderer.info.render.calls, renderer.info.render.triangles);
   });
   status.dataset.gpu = gpu.vendor;
   console.info(`[GPU] ${gpu.renderer} (${gpu.vendor})`);
