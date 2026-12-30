@@ -30,6 +30,12 @@ Tất cả lấy từ [Poly Haven](https://polyhaven.com), giấy phép [CC0](ht
 | Bản gốc | Dùng để | Đã sửa |
 | --- | --- | --- |
 | [Kloofendal 48d Partly Cloudy (Pure Sky)](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky), Greg Zaal | Bầu trời, ánh sáng tán xạ, ảnh phản chiếu trên xe và mặt hồ | Xoay theo hướng nắng của game, giảm màu, thêm mù chân trời (`tools/look/sky.py`) |
+| [Asphalt 04](https://polyhaven.com/a/asphalt_04), Jenelle van Heerden, Sergej Majboroda | Mặt nhựa đường, 4,04 m một ô như ngoài đời | Khử vùng sáng tối lớn, trộn hai góc để không lộ lặp |
+| [Aerial Asphalt 01](https://polyhaven.com/a/aerial_asphalt_01), Rob Tuytel | Mảng loang lổ cỡ 30 m trên mặt đường | Chỉ lấy độ sáng |
+| [Granite Tile 04](https://polyhaven.com/a/granite_tile_04), Amal Kumar | Vỉa hè lát gạch 40 x 40 cm | Khử màu nâu, đậm nhạt từng viên |
+| [Leafy Grass](https://polyhaven.com/a/leafy_grass), Charlotte Baglioni | Thảm cỏ | Đổi màu |
+
+Nắp cống, hố thu nước, vết vá, vết dầu, vệt lốp, vết nứt do `tools/look/surfaces.py` tự vẽ.
 
 ## Âm thanh
 Tiếng va, quẹt, lốp rít được tổng hợp trong `src/view/carAudio.ts`, không dùng file của ai.
@@ -38,4 +44,4 @@ Tiếng va, quẹt, lốp rít được tổng hợp trong `src/view/carAudio.ts
 [Barlow Semi Condensed](https://github.com/jpt/barlow), © 2017 The Barlow Project Authors, giấy phép SIL Open Font License 1.1, lấy qua gói `@fontsource/barlow-semi-condensed`.
 
 ## Phần mềm
-three.js (MIT), Rapier (Apache-2.0), meshoptimizer (MIT), glTF Transform (MIT), Basis Universal transcoder trong `public/basis` (Apache-2.0).
+three.js (MIT), Rapier (Apache-2.0), meshoptimizer (MIT), glTF Transform (MIT), ktx2-encoder (MIT, chỉ dùng khi nén ảnh), Basis Universal transcoder trong `public/basis` (Apache-2.0).

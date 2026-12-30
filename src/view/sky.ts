@@ -41,7 +41,8 @@ export function createSky(map: THREE.Texture): THREE.Mesh<THREE.BufferGeometry, 
         float near = max(dot(dir, sun), 0.0);
         color += vec3(1.0, 0.9, 0.74) * (pow(near, 900.0) * 14.0 + pow(near, 60.0) * 0.5 + pow(near, 9.0) * 0.16);
         gl_FragColor = vec4(color, 1.0);
-        if (baking > 0.5) return;
+        // Ánh sáng tán xạ trong phố đã dội qua tường nhà màu ấm, không xanh như trời.
+        if (baking > 0.5) { gl_FragColor.rgb = mix(color, vec3(dot(color, vec3(0.2126, 0.7152, 0.0722))) * vec3(1.03, 1.0, 0.95), baking - 1.0); return; }
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
         gl_FragColor.rgb = mix(gl_FragColor.rgb, haze, exp(-max(dir.y, 0.0) * 13.0));
@@ -62,7 +63,7 @@ export function bakeEnvironment(renderer: THREE.WebGLRenderer, sky: ReturnType<t
     const height = 5 + (i * 7) % 6, lit = i % 2 ? 1.15 : 0.45;
     add(new THREE.BoxGeometry(5, height, 5), new THREE.Color(["#a89a80", "#8b7f6c", "#b5ab98", "#7d827f"][i % 4]!).multiplyScalar(lit)).position.set(i % 2 ? 24 : -24, height / 2 - 2, (i - 6.5) * 5.5);
   }
-  sky.material.uniforms.baking!.value = 1;
+  sky.material.uniforms.baking!.value = street ? 1 : 1.6;
   const generator = new THREE.PMREMGenerator(renderer), { texture } = generator.fromScene(scene, 0, 0.1, 100);
   generator.dispose(); sky.material.uniforms.baking!.value = 0;
   for (const { geometry, material } of parts) { geometry.dispose(); (material as THREE.Material).dispose(); }

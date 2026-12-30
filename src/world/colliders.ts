@@ -20,6 +20,8 @@ export type ColliderFile = Record<string, {
   hulls: number[][];
   /** [x1, z1, x2, z2, cao thấp nhất, cao nhất]. */
   walls: number[][];
+  /** Thân cây lớn, cột đèn: [x, z, bán kính, đáy, đỉnh]. Camera nhìn xuyên qua, không giật lại vì một thân cây. */
+  posts?: number[][];
 }>;
 /** Tam giác mặt đất của một ô, tọa độ game. */
 export interface GroundMesh { vertices: Float32Array; indices: Uint32Array }
@@ -124,6 +126,9 @@ export class ColliderStreamer {
       add(ColliderDesc.cuboid(Math.hypot(dx, dz) / 2 + 0.1, (high! - low!) / 2, WALL_THICKNESS / 2)
         .setTranslation((ax! + bx!) / 2, (low! + high!) / 2, (az! + bz!) / 2)
         .setRotation({ x: 0, y: Math.sin(half), z: 0, w: Math.cos(half) }), INVISIBLE_GROUPS, 0.1);
+    });
+    for (const [px, pz, radius, low, high] of solid?.posts ?? []) later(() => {
+      add(ColliderDesc.cylinder((high! - low!) / 2, radius!).setTranslation(px!, (low! + high!) / 2, pz!), INVISIBLE_GROUPS, 0);
     });
     // Việc lấy từ cuối danh sách: chia mảnh trước, rồi mặt đất, rồi nhà.
     later(() => {

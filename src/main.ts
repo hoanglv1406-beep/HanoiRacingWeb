@@ -34,6 +34,9 @@ import { FlyCamera } from "./view/flyCamera";
 import { createCenterlines } from "./world/centerlines";
 import { type ColliderFile, ColliderStreamer } from "./world/colliders";
 import { groundHeight, type Manifest, type RoadGraph, RoadIndex, toLatLon } from "./world/mapData";
+import { type DressFile, Dressing } from "./world/dress";
+import { createSurfaces, loadSurfaceTextures, setAnisotropy } from "./world/surfaces";
+import { KTX2Loader } from "three/examples/jsm/loaders/KTX2Loader.js";
 import { TileStreamer } from "./world/tileStreamer";
 
 type Point = [number, number, number];
@@ -121,15 +124,16 @@ async function start(status: HTMLElement, help: HTMLElement, loading: HTMLElemen
   const gpu = readGpu(renderer.getContext());
   let loaded = 0;
   /** Đếm từng phần đã tải xong để thanh tải nhích lên. */
-  const part = <T>(job: Promise<T>): Promise<T> => job.then((result) => { loading.querySelector("progress")!.value = ++loaded / 14; return result; });
+  const part = <T>(job: Promise<T>): Promise<T> => job.then((result) => { loading.querySelector("progress")!.value = ++loaded / 16; return result; });
   const say = (text: string) => { loading.querySelector("span")!.textContent = text; };
 
   const sky = createSky(await part(new THREE.TextureLoader().loadAsync(`${import.meta.env.BASE_URL}look/sky.webp`))), daylight = bakeEnvironment(renderer, sky, false), shine = bakeEnvironment(renderer, sky, true);
-  const loadView = (model: CarModel, spec = model.spec) => CarView.load(`${import.meta.env.BASE_URL}cars/${model.file}`, `${import.meta.env.BASE_URL}basis/`, renderer, spec, shine);
+  const ktx = new KTX2Loader().setTranscoderPath(`${import.meta.env.BASE_URL}basis/`).detectSupport(renderer);
+  const loadView = (model: CarModel, spec = model.spec) => CarView.load(`${import.meta.env.BASE_URL}cars/${model.file}`, ktx, spec, shine);
   let model = CARS[0]!;
   say("Đang tải bản đồ và ba xe");
-  const [manifest, graph, loop, solids, water, garage] = await Promise.all([
-    part(getJson<Manifest>("manifest.json")), part(getJson<RoadGraph>("roads.json")), part(getJson<RaceLoop>("race_loop.json")), part(getJson<ColliderFile>("colliders.json")), part(getJson<[number, number][][]>("water.json")),
+  const [manifest, graph, loop, solids, water, dress, textures, garage] = await Promise.all([
+    part(getJson<Manifest>("manifest.json")), part(getJson<RoadGraph>("roads.json")), part(getJson<RaceLoop>("race_loop.json")), part(getJson<ColliderFile>("colliders.json")), part(getJson<[number, number][][]>("water.json")), part(getJson<DressFile>("dress.json")), part(loadSurfaceTextures(ktx, import.meta.env.BASE_URL)),
     Promise.all(CARS.map(async (car) => [car.id, await part(loadView(car))] as const)), part(RAPIER.init()),
     // Biển trên cổng xuất phát vẽ bằng canvas nên phải có phông trước.
     part(document.fonts.load(`700 40px ${UI_FONT}`, "XUẤT PHÁT")),
@@ -145,9 +149,10 @@ async function start(status: HTMLElement, help: HTMLElement, loading: HTMLElemen
   const sun = new Sun();
   scene.add(sun, sky);
 
-  const tiles = new TileStreamer(manifest, BASE);
+  ktx.dispose(); // chỉ tắt các luồng giải mã
+  const tiles = new TileStreamer(manifest, BASE, createSurfaces(textures, 8)), dressing = new Dressing(dress, textures, manifest.waterLevel, manifest.tileSize);
   const centerlines = createCenterlines(graph);
-  scene.add(tiles.group, centerlines);
+  scene.add(tiles.group, dressing.group, centerlines);
   for (const each of views3d.values()) scene.add(each.root, each.shadow);
   const track = new Track(loop, graph), props = createRaceProps(track), barriers = new BarrierColliders(world, track);
   const ghosts = new Map(CARS.map(({ id, spec: base }) => [id, views3d.get(id)!.createGhost(base)]));
@@ -202,7 +207,7 @@ async function start(status: HTMLElement, help: HTMLElement, loading: HTMLElemen
   let race: Race | null = null, rivals: (FleetCar & { id: string; name: string })[] = [], verdict = Infinity;
   /** Trong cuộc đua này có lúc nào xe bị chỉnh thông số không. */
   let tuned = false;
-  let driving = true, piloting = false, onGround = false, stepMs = 0, falls = 0, hits = 0;
+  let driving = true, piloting = false, onGround = false, dressed = false, stepMs = 0, falls = 0, hits = 0;
 
   const corner = new THREE.Vector3();
   const screenWidth = () => {
@@ -307,7 +312,7 @@ async function start(status: HTMLElement, help: HTMLElement, loading: HTMLElemen
     if (quality === settings.quality) return;
     quality = settings.quality;
     const look = qualitySpec(settings.quality);
-    sun.apply(look); for (const fleet of fleets.values()) fleet.full = look.fullCars;
+    sun.apply(look); setAnisotropy(textures, look.anisotropy); for (const fleet of fleets.values()) fleet.full = look.fullCars;
     resize();
   };
   const menu = new Menu(document.body, {
@@ -416,7 +421,7 @@ async function start(status: HTMLElement, help: HTMLElement, loading: HTMLElemen
       fly.lookFrom({ x, y, z }, { x: tx, y: ty, z: tz }); stream();
     },
     top: (x, z, half) => { setDriving(false); planHalf = half; scene.fog = null; sky.visible = false; plan.position.set(x, 1000, z); reframe(); stream(); },
-    ready: () => !waiting && tiles.idle,
+    ready: () => !waiting && tiles.idle && dressed,
     stats: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, tiles: tiles.count, geometries: renderer.info.memory.geometries }),
   };
 
@@ -459,6 +464,7 @@ async function start(status: HTMLElement, help: HTMLElement, loading: HTMLElemen
     const { x, y, z } = planHalf ? plan.position : camera.position;
     // Bay cao thì nhìn được xa hơn.
     tiles.update(x, z, Math.min(y, 1000));
+    dressed = dressing.update(x, z);
   }
 
   const advance = createFixedStep(() => {
@@ -558,7 +564,7 @@ async function start(status: HTMLElement, help: HTMLElement, loading: HTMLElemen
     smoke.frames += 1;
     // Màn hình tải chỉ mất khi map quanh xe đã đủ và xe đã đứng trên đường.
     if (waiting && rehearsal !== "xong" && smoke.frames > 10 && onGround && tiles.idle) rehearse();
-    else if (waiting && rehearsal === "xong" && onGround && tiles.idle) { waiting = false; showHud(mode !== "menu"); loading.classList.add("done"); }
+    else if (waiting && rehearsal === "xong" && onGround && tiles.idle && dressed) { waiting = false; showHud(mode !== "menu"); loading.classList.add("done"); }
     if (sinceHud > 0.25) {
       const { x, y, z } = driving ? car.current.position : camera.position, { lat, lon } = toLatLon(manifest, x, z);
       const { calls, triangles } = renderer.info.render;

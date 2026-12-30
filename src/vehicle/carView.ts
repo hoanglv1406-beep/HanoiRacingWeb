@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { KTX2Loader } from "three/examples/jsm/loaders/KTX2Loader.js";
+import type { KTX2Loader } from "three/examples/jsm/loaders/KTX2Loader.js";
 import { casterGeometry, casterMaterial } from "./carLod";
 import type { CarSpec } from "./carSpec";
 import type { Pose } from "./vehicle";
@@ -75,10 +75,8 @@ export class CarView {
   caster!: THREE.BufferGeometry;
 
   /** `environment`: ảnh trời và phố để sơn, kính soi vào. */
-  static async load(url: string, basisPath: string, renderer: THREE.WebGLRenderer, spec: CarSpec, environment: THREE.Texture): Promise<CarView> {
-    const textures = new KTX2Loader().setTranscoderPath(basisPath).detectSupport(renderer);
+  static async load(url: string, textures: KTX2Loader, spec: CarSpec, environment: THREE.Texture): Promise<CarView> {
     const { scene } = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).setKTX2Loader(textures).loadAsync(url);
-    textures.dispose(); // chỉ tắt các luồng giải mã
     scene.traverse((node) => { if (node instanceof THREE.Mesh) { (node.material as THREE.MeshStandardMaterial).envMap = environment; node.receiveShadow = true; } });
     const view = new CarView(scene, spec);
     view.caster = await casterGeometry(view.parts(), spec);
