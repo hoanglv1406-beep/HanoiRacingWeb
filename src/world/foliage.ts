@@ -161,6 +161,7 @@ export class Foliage {
     const before = { color: renderer.getClearColor(new THREE.Color()), alpha: renderer.getClearAlpha(), shadows: renderer.shadowMap.autoUpdate };
     renderer.setRenderTarget(target); renderer.setClearColor(new THREE.Color(0.05, 0.075, 0.025), 0); renderer.clear(); renderer.render(scene, camera);
     renderer.setRenderTarget(null); renderer.setClearColor(before.color, before.alpha); leaf.dispose(); wood.dispose();
+    for (const model of models) { model.leaf.dispose(); model.wood.dispose(); } // chỉ vẽ một lần để chụp, không giữ trên GPU
 
     const count = flat.cells.length, geometry = new THREE.InstancedBufferGeometry(), plane = new THREE.PlaneGeometry(FRAME, FRAME).translate(0, FRAME / 2, 0);
     geometry.index = plane.index; for (const name of ["position", "normal", "uv"]) geometry.setAttribute(name, plane.getAttribute(name));
