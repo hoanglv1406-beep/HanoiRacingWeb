@@ -10,12 +10,14 @@
     "dev": "vite",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "races": "node scripts/races.mjs",
     "build": "tsc --noEmit && vite build",
     "smoke": "node scripts/smoke.mjs",
     "map": "node scripts/map.mjs"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.21.0",
+    "@fontsource/barlow-semi-condensed": "^6.0.1",
     "three": "^0.188.0"
   },
   "devDependencies": {

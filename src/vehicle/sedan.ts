@@ -13,7 +13,7 @@ export const SEDAN: CarSpec = {
   rollGain: 1.25, pitchGain: 1.5,
   frontGrip: 0.92, rearGrip: 1.12, peakSlip: 8, slideGrip: 0.82,
   traction: 1.02, loadSensitivity: 0.12,
-  handbrakeGrip: 0.5, handbrakeForce: 5000, gripRecovery: 0.25,
+  handbrakeGrip: 0.2, handbrakeForce: 5000, gripRecovery: 0.25, slideLimit: 23,
   powerSlide: 0.6,
   steerLow: 35, steerHigh: 4.5, steerFade: 42, steerSpeed: 85, steerReturn: 200,
   assist: 1, counterSteer: 0.8, spinDamping: 6,

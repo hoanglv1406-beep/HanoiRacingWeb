@@ -13,6 +13,7 @@ const steps = [
   [python, "-X", "utf8", "tools/map/verify.py"],
   [python, "-X", "utf8", "tools/map/race_loop.py"],
   [python, "-X", "utf8", "tools/map/colliders.py"],
+  [python, "-X", "utf8", "tools/map/minimap.py"],
   [python, "-X", "utf8", "tools/map/flicker.py", "60"],
 ];
 for (const [command, ...args] of steps) {

@@ -2,7 +2,7 @@ import * as THREE from "three";
 import type { CarEvent, Vehicle } from "../vehicle/vehicle";
 
 /** Giới hạn cứng để không tụt FPS: hết chỗ thì hạt và vệt cũ nhất bị thay. */
-const PARTICLES = 220;
+const PARTICLES = 320;
 const SKID_QUADS = 700;
 const SKID_STEP = 0.3;
 const SKID_WIDTH = 0.24;
@@ -86,7 +86,7 @@ class SkidMarks {
   private next = 0;
   used = 0;
   /** Mép vệt gần nhất của từng bánh, null khi bánh đang lăn êm. */
-  private readonly last: ({ x: number; y: number; z: number; ax: number; az: number; bx: number; bz: number; alpha: number } | null)[] = [null, null, null, null];
+  private readonly last: ({ x: number; y: number; z: number; ax: number; az: number; bx: number; bz: number; alpha: number } | null)[] = [];
 
   constructor() {
     const geometry = new THREE.BufferGeometry(), index: number[] = [];
@@ -96,8 +96,8 @@ class SkidMarks {
     this.mesh.frustumCulled = false; this.mesh.renderOrder = -2;
   }
 
-  /** Bỏ dở vệt đang vẽ của mọi bánh, dùng khi xe bị đặt sang chỗ khác. */
-  lift(): void { this.last.fill(null); }
+  /** Bỏ dở vệt đang vẽ của xe thứ `car`, dùng khi xe bị đặt sang chỗ khác. */
+  lift(car: number): void { for (let i = 0; i < 4; i += 1) this.last[car * 4 + i] = null; }
 
   trace(wheel: number, x: number, y: number, z: number, alpha: number): void {
     const last = this.last[wheel];
@@ -125,19 +125,21 @@ export class CarEffects {
   readonly group = new THREE.Group();
   private readonly particles = new Particles();
   private readonly skids = new SkidMarks();
+  /** Vệt của các xe đối thủ để riêng: không đẩy mất vệt của mình, và không tốn gì khi chạy một mình. */
+  private readonly others = new SkidMarks();
   private puff = 0;
 
-  constructor() { this.group.add(this.skids.mesh, this.particles.points); }
+  constructor() { this.group.add(this.skids.mesh, this.others.mesh, this.particles.points); }
 
-  get stats(): { particles: number; skids: number } { return { particles: this.particles.alive, skids: this.skids.used }; }
+  get stats(): { particles: number; skids: number } { return { particles: this.particles.alive, skids: this.skids.used + this.others.used }; }
 
-  lift(): void { this.skids.lift(); }
+  lift(car = 0): void { (car ? this.others : this.skids).lift(car); }
 
-  /** Gọi sau mỗi bước vật lý, để vệt lốp liền mạch dù FPS thấp. */
-  trace(car: Vehicle): void {
+  /** Gọi sau mỗi bước vật lý, để vệt lốp liền mạch dù FPS thấp. `slot` là số thứ tự xe, 0 là xe người chơi. */
+  trace(car: Vehicle, slot = 0): void {
     car.wheels.forEach(({ contact, scrub, load, point }, i) => {
       const alpha = contact ? Math.min((scrub - SKID_FROM) / 7, 1) * Math.min(load / (car.spec.mass * 2.4), 1) * 0.75 : 0;
-      this.skids.trace(i, point.x, point.y, point.z, alpha);
+      (slot ? this.others : this.skids).trace(slot * 4 + i, point.x, point.y, point.z, alpha);
     });
   }
 
@@ -150,7 +152,7 @@ export class CarEffects {
       return;
     }
     // Đâm mạnh thì nhiều tia; quẹt dọc thì vài tia mỗi bước.
-    const count = kind === "wall" ? Math.min(Math.round(force * 3), 45) : Math.random() < force / 25 ? 2 : 0;
+    const count = kind !== "scrape" ? Math.min(Math.round(force * 3), 45) : Math.random() < force / 25 ? 2 : 0;
     for (let i = 0; i < count; i += 1) {
       const kick = 1.5 + Math.random() * 3;
       this.particles.add("spark", x + spread(0.15), y + spread(0.3), z + spread(0.15), vx * 0.55 + normal.x * kick + spread(3), 0.8 + Math.random() * 3, vz * 0.55 + normal.z * kick + spread(3));
@@ -159,16 +161,18 @@ export class CarEffects {
   }
 
   /** @param scale điểm ảnh cho một mét ở cách mắt 1 m */
-  update(dt: number, car: Vehicle, scale: number): void {
+  update(dt: number, cars: readonly Vehicle[], scale: number): void {
     this.puff += dt;
     if (this.puff > 0.03) {
       this.puff = 0;
-      const { x: vx, z: vz } = car.body.linvel();
-      car.wheels.forEach(({ contact, scrub, front, point }) => {
-        // Bánh trước chỉ bốc khói khi trượt nhiều, để khói tập trung ở đuôi xe.
-        if (!contact || Math.random() > (scrub - (front ? 6 : 3.5)) / 8) return;
-        this.particles.add("smoke", point.x, point.y + 0.18, point.z, vx * 0.22 + (Math.random() - 0.5), 0.5 + Math.random() * 0.5, vz * 0.22 + (Math.random() - 0.5));
-      });
+      for (const car of cars) {
+        const { x: vx, z: vz } = car.body.linvel();
+        car.wheels.forEach(({ contact, scrub, front, point }) => {
+          // Bánh trước chỉ bốc khói khi trượt nhiều, để khói tập trung ở đuôi xe.
+          if (!contact || Math.random() > (scrub - (front ? 6 : 3.5)) / 8) return;
+          this.particles.add("smoke", point.x, point.y + 0.18, point.z, vx * 0.22 + (Math.random() - 0.5), 0.5 + Math.random() * 0.5, vz * 0.22 + (Math.random() - 0.5));
+        });
+      }
     }
     this.particles.update(dt, scale);
   }

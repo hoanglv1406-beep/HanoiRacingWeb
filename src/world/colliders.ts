@@ -2,12 +2,14 @@ import RAPIER from "@dimforge/rapier3d-compat";
 import { tileDistance, type TileInfo } from "./mapData";
 
 /** Nhóm va chạm: 16 bit cao là "mình thuộc nhóm nào", 16 bit thấp là "va với nhóm nào". */
-const GROUND = 1, SOLID = 2, CAR = 4, INVISIBLE = 8;
+const GROUND = 1, SOLID = 2, CAR = 4, INVISIBLE = 8, BUMPER = 16;
 const groups = (member: number, filter: number) => (member << 16) | filter;
 export const GROUND_GROUPS = groups(GROUND, CAR);
 export const SOLID_GROUPS = groups(SOLID, CAR);
-const INVISIBLE_GROUPS = groups(INVISIBLE, CAR);
-export const CAR_GROUPS = groups(CAR, GROUND | SOLID | CAR | INVISIBLE);
+export const INVISIBLE_GROUPS = groups(INVISIBLE, CAR);
+export const CAR_GROUPS = groups(CAR, GROUND | SOLID | INVISIBLE);
+/** Xe chỉ va với xe khác bằng khối này, xem `Vehicle`. */
+export const BUMPER_GROUPS = groups(BUMPER, BUMPER);
 /** Tia bánh xe chỉ dò mặt đất, tia camera chỉ dò nhà (tường vô hình thì nhìn xuyên qua). */
 export const WHEEL_RAY = groups(CAR, GROUND);
 export const CAMERA_RAY = groups(CAR, SOLID);
@@ -58,6 +60,8 @@ export function splitGround({ vertices, indices }: GroundMesh, tile: Pick<TileIn
 /** Chỉ giữ va chạm của các ô quanh xe. */
 export class ColliderStreamer {
   private readonly loaded = new Map<string, RAPIER.Collider[]>();
+  /** Các ô luôn phải có, dù xe người chơi ở xa: xe AI chạy khắp vòng đua. */
+  private pinned: readonly TileInfo[] = [];
   /** Ô đang dựng dở và các khối còn lại của nó. */
   private building: { file: string; list: RAPIER.Collider[]; rest: { work: number; make: () => void }[] } | null = null;
 
@@ -69,6 +73,10 @@ export class ColliderStreamer {
   get count(): number { return this.loaded.size; }
   get colliders(): number { return [...this.loaded.values()].reduce((sum, list) => sum + list.length, 0); }
 
+  /** Giữ các ô sát những điểm này. Danh sách rỗng là thôi giữ. */
+  pin(points: readonly { x: number; z: number }[]): void { this.pinned = this.tiles.filter((tile) => points.some(({ x, z }) => tileDistance(tile, this.size, x, z) <= NEED_RADIUS)); }
+  get pinnedReady(): boolean { return this.pinned.every(({ file }) => this.loaded.has(file)); }
+
   /** Mọi ô chứa hoặc sát vị trí này đã có va chạm chưa. Chưa có thì phải giữ xe đứng yên. */
   ready(x: number, z: number): boolean {
     return this.tiles.every((tile) => tileDistance(tile, this.size, x, z) > NEED_RADIUS || this.loaded.has(tile.file));
@@ -78,14 +86,14 @@ export class ColliderStreamer {
   update(x: number, z: number): void {
     if (this.building) {
       const { rest } = this.building;
-      for (let left = this.ready(x, z) ? WORK_PER_STEP : WORK_PER_STEP * RUSH; left > 0 && rest.length > 0;) { const job = rest.pop()!; job.make(); left -= job.work; }
+      for (let left = this.ready(x, z) && this.pinnedReady ? WORK_PER_STEP : WORK_PER_STEP * RUSH; left > 0 && rest.length > 0;) { const job = rest.pop()!; job.make(); left -= job.work; }
       if (rest.length > 0) return;
       this.loaded.set(this.building.file, this.building.list);
       this.building = null;
     }
     let next: TileInfo | null = null, nearest = LOAD_RADIUS;
     for (const tile of this.tiles) {
-      const distance = tileDistance(tile, this.size, x, z), list = this.loaded.get(tile.file);
+      const far = tileDistance(tile, this.size, x, z), distance = far >= LOAD_RADIUS && this.pinned.includes(tile) ? LOAD_RADIUS - 1 : far, list = this.loaded.get(tile.file);
       if (list) {
         if (distance <= KEEP_RADIUS) continue;
         for (const collider of list) this.world.removeCollider(collider, false);

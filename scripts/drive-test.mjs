@@ -66,9 +66,14 @@ async function keys(page) {
   }
 
   await place(40); await page.keyboard.down("KeyW"); await wait(3000);
-  await page.keyboard.down("KeyA"); await page.keyboard.down("Space"); await wait(450); await page.keyboard.up("Space"); await wait(250);
-  s = await state(); if (car === "sedan") check("Sedan khó văng đuôi, kéo Space vẫn giữ được hướng", Math.abs(s.slip) < 0.25, `góc trượt ${(s.slip * 57.3).toFixed(0)} độ, ${s.kmh.toFixed(0)} km/h`);
-  else check("Space làm văng đuôi", Math.abs(s.slip) > 0.25, `góc trượt ${(s.slip * 57.3).toFixed(0)} độ, ${s.kmh.toFixed(0)} km/h`);
+  await page.keyboard.down("KeyA"); await page.keyboard.down("Space"); await wait(450); await page.keyboard.up("Space");
+  if (car !== "sport") {
+    // Sedan, SUV: đuôi trượt nhẹ rồi tự ổn định dù vẫn giữ ga và lái. Lấy góc lớn nhất trong 1,6 giây rồi xem góc lúc cuối.
+    let most = Math.abs((await state()).slip); for (const end = Date.now() + 1600; Date.now() < end;) { most = Math.max(most, Math.abs((await state()).slip)); await wait(16); }
+    s = await state(); check("Space: đuôi trượt 10-20 độ rồi tự ổn định", most * 57.3 >= 10 && most * 57.3 <= 20 && Math.abs(s.slip) * 57.3 < 8, `lớn nhất ${(most * 57.3).toFixed(1)} độ, sau 1,6 giây còn ${(Math.abs(s.slip) * 57.3).toFixed(1)} độ`);
+  } else await wait(250);
+  s = await state();
+  if (car === "sport") check("Space làm văng đuôi", Math.abs(s.slip) > 0.25, `góc trượt ${(s.slip * 57.3).toFixed(0)} độ, ${s.kmh.toFixed(0)} km/h`);
   await page.screenshot({ path: `${OUT}/drift${TAG}.png` });
   await page.keyboard.up("KeyA"); await page.keyboard.up("KeyW"); await wait(1200);
 
@@ -83,7 +88,7 @@ async function keys(page) {
   for (let i = 0; i < 3; i += 1) { await page.keyboard.press("KeyV"); await wait(900); s = await state(); garage.push(s.car); }
   check("V đổi đủ 3 xe, đứng tại chỗ, không lọt", new Set(garage).size === 3 && garage[0] === garage[3] && Math.hypot(s.position[0] - from0[0], s.position[2] - from0[2]) < 0.5 && !s.airborne, garage.join(" → "));
 
-  await page.keyboard.press("KeyF"); await wait(200);
+  await page.keyboard.press("F3"); await page.keyboard.press("KeyF"); await wait(400);
   const parked = await state(), hud = () => page.$eval("#status", (el) => el.textContent.split("\n")[1]), seenBefore = await hud();
   await page.keyboard.down("KeyW"); await wait(900); await page.keyboard.up("KeyW"); await wait(400);
   s = await state();
@@ -253,7 +258,7 @@ try {
   page.on("console", (m) => { if (["error", "warn"].includes(m.type())) problems.push(`${m.type()}: ${m.text()}`); });
   page.on("pageerror", (e) => problems.push(`pageerror: ${e.message}`));
   page.on("requestfailed", (r) => problems.push(`requestfailed: ${r.url()}`));
-  await page.goto("http://localhost:5195/", { waitUntil: "load", timeout: 30000 });
+  await page.goto("http://localhost:5195/?vao=tu-do", { waitUntil: "load", timeout: 30000 });
   await page.waitForFunction(() => window.__drive?.ready(), { timeout: 30000 });
   report.gpu = await page.evaluate(() => window.__smoke.gpu);
   if (car !== "sport") { await page.evaluate((id) => window.__drive.car(id), car); await wait(800); }

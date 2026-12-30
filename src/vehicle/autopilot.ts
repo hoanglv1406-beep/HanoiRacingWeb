@@ -2,7 +2,11 @@ import type { CarSpec } from "./carSpec";
 import type { Vehicle, Controls } from "./vehicle";
 
 /** Mỗi điểm: x, y, z, khoảng trống bên trái, bên phải. Cách đều 1 m, khép kín. */
-export interface RaceLoop { length: number; points: [number, number, number, number, number][] }
+export interface RaceLoop {
+  length: number; points: [number, number, number, number, number][];
+  /** Tuyến đi qua những cạnh nào của roads.json, từ mét `start` tới mét `end`. */
+  sections: { start: number; end: number; edge: number; name: string }[];
+}
 
 export interface PilotOptions { /** Gia tốc ngang và phanh chấp nhận (m/s²), tốc độ trần (m/s). */ grip: number; brake: number; top: number }
 
