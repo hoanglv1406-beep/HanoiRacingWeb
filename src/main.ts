@@ -7,7 +7,7 @@ import { type GpuInfo, readGpu } from "./core/gpu";
 import { createPhysics } from "./core/physicsWorld";
 import { BarrierColliders } from "./race/barriers";
 import { ghostAt } from "./race/ghost";
-import { createRaceProps, UI_FONT } from "./race/props";
+import { createRaceProps, FLAG_TIME, UI_FONT } from "./race/props";
 import { type MeetingEvent, Race, RIVALS } from "./race/race";
 import { RacingLine } from "./race/racingLine";
 import { isStock, loadRecord } from "./race/records";
@@ -41,6 +41,7 @@ import { Lake, MIRRORED } from "./world/lake";
 import { createHouseMaterial, createHouseProps, createKitMaterial, type HouseFile, loadHouseTextures } from "./world/houses";
 import { createSurfaces, loadSurfaceTextures, setAnisotropy } from "./world/surfaces";
 import { KTX2Loader } from "three/examples/jsm/loaders/KTX2Loader.js";
+import { type StreetFile, StreetLife } from "./world/streetLife";
 import { TileStreamer } from "./world/tileStreamer";
 
 type Point = [number, number, number];
@@ -69,6 +70,8 @@ declare global {
       /** Đặt xe lên tuyến đua, tại mét thứ s, xoay lệch `turn` radian (dương là trái), đang chạy sẵn `kmh`. */
       placeOnLoop(s: number, turn?: number, kmh?: number): void;
       state(): DriveState;
+      /** Đặt xe tại chỗ bất kỳ, đang chạy sẵn, để thử húc đồ vỉa hè; và số món đang văng, đã lệch chỗ. */
+      placeAt(x: number, y: number, z: number, heading: number, kmh: number): void; street(): StreetLife["stats"];
       /** Ghi thời gian từng phần của mỗi khung hình, xem core/frameLog.ts. */
       frames: FrameLog;
     };
@@ -130,7 +133,7 @@ async function start(status: HTMLElement, help: HTMLElement, loading: HTMLElemen
   const gpu = readGpu(renderer.getContext());
   let loaded = 0;
   /** Đếm từng phần đã tải xong để thanh tải nhích lên. */
-  const part = <T>(job: Promise<T>): Promise<T> => job.then((result) => { loading.querySelector("progress")!.value = ++loaded / 19; return result; });
+  const part = <T>(job: Promise<T>): Promise<T> => job.then((result) => { loading.querySelector("progress")!.value = ++loaded / 20; return result; });
   const say = (text: string) => { loading.querySelector("span")!.textContent = text; };
 
   const sky = createSky(await part(new THREE.TextureLoader().loadAsync(`${import.meta.env.BASE_URL}look/sky.webp`))), daylight = bakeEnvironment(renderer, sky, false), shine = bakeEnvironment(renderer, sky, true);
@@ -138,9 +141,9 @@ async function start(status: HTMLElement, help: HTMLElement, loading: HTMLElemen
   const loadView = (model: CarModel, spec = model.spec) => CarView.load(`${import.meta.env.BASE_URL}cars/${model.file}`, ktx, spec, shine);
   let model = CARS[0]!;
   say("Đang tải bản đồ và ba xe");
-  const [manifest, graph, loop, solids, water, dress, textures, plants, houseFile, houseTextures, garage] = await Promise.all([
+  const [manifest, graph, loop, solids, water, dress, textures, plants, houseFile, houseTextures, garage, streetFile] = await Promise.all([
     part(getJson<Manifest>("manifest.json")), part(getJson<RoadGraph>("roads.json")), part(getJson<RaceLoop>("race_loop.json")), part(getJson<ColliderFile>("colliders.json")), part(getJson<[number, number][][]>("water.json")), part(getJson<DressFile>("dress.json")), part(loadSurfaceTextures(ktx, import.meta.env.BASE_URL)), part(loadFoliageTextures(ktx, import.meta.env.BASE_URL)), part(getJson<HouseFile>("houses.json")), part(loadHouseTextures(ktx, import.meta.env.BASE_URL)),
-    Promise.all(CARS.map(async (car) => [car.id, await part(loadView(car))] as const)), part(RAPIER.init()),
+    Promise.all(CARS.map(async (car) => [car.id, await part(loadView(car))] as const)), part(getJson<StreetFile>("street.json")), part(RAPIER.init()), StreetLife.ready(),
     // Biển trên cổng xuất phát vẽ bằng canvas nên phải có phông trước.
     part(document.fonts.load(`700 40px ${UI_FONT}`, "XUẤT PHÁT")),
   ]);
@@ -163,7 +166,9 @@ async function start(status: HTMLElement, help: HTMLElement, loading: HTMLElemen
   const foliage = new Foliage(dress, plants, manifest, renderer, textures.macro);
   scene.add(tiles.group, createHouseProps(houseFile, kit), dressing.group, foliage.group, centerlines);
   for (const each of views3d.values()) scene.add(each.root, each.shadow);
-  const track = new Track(loop, graph), props = createRaceProps(track), barriers = new BarrierColliders(world, track);
+  const fence = streetFile.fence.map(([x, y, z, heading]): [number, number, number, number] => { const h = heading! * Math.PI / 180; return [x! / 100, y! / 100, z! / 100, Math.atan2(Math.sin(h), -Math.cos(h))]; });
+  const track = new Track(loop, graph), props = createRaceProps(track, fence), barriers = new BarrierColliders(world, track, fence);
+  const street3d = new StreetLife(streetFile, renderer); scene.add(street3d.group);
   const ghosts = new Map(CARS.map(({ id, spec: base }) => [id, views3d.get(id)!.createGhost(base)]));
   /** Hình các xe đối thủ, mỗi loại xe một đội. */
   const fleets = new Map<string, Fleet>();
@@ -287,7 +292,7 @@ async function start(status: HTMLElement, help: HTMLElement, loading: HTMLElemen
 
   // ---- chế độ chơi
   /** Rào chắn, vạch và cổng xuất phát chỉ có khi đua. */
-  const dressTrack = (on: boolean) => { props.visible = on; barriers.enabled = on; };
+  const dressTrack = (on: boolean) => { props.visible = on; barriers.enabled = on; street3d.dress(on); };
   const showHud = (on: boolean) => { hud.visible = on; corner2d.hidden = !on; raceHud.show(!on ? null : trial ? "trial" : race ? "race" : null); };
   const hideGhosts = () => { for (const ghost of ghosts.values()) ghost.visible = false; };
   const endRace = () => { race?.dispose(); race = null; rivals = []; verdict = Infinity; tuned = false; colliders.pin([]); for (const fleet of fleets.values()) fleet.group.visible = false; for (let i = 1; i <= RIVALS; i += 1) effects.lift(i); };
@@ -302,10 +307,10 @@ async function start(status: HTMLElement, help: HTMLElement, loading: HTMLElemen
   const stopBench = () => { bench?.dispose(); bench = null; };
   const enterMenu = () => {
     stopBench(); endRace(); setDriving(true); mode = "menu"; paused = false; trial = null; piloting = false; panel.close(); hideGhosts();
-    dressTrack(true); placeAt(track.grid[0]!); showHud(false); reframe(); menu.show("main");
+    dressTrack(true); street3d.reset(); placeAt(track.grid[0]!); showHud(false); reframe(); menu.show("main");
   };
   const restart = () => {
-    paused = false; piloting = false; log = []; raceHud.clear(); setDriving(true);
+    paused = false; piloting = false; log = []; raceHud.clear(); setDriving(true); street3d.reset();
     if (trial) { placeAt(trial.start); trial.restart(); } else if (mode === "race") startRace(); else placeOnLoop(0);
     // Yêu cầu tải các ô quanh chỗ xuất phát ngay, để đếm ngược chờ đúng lúc map đã đủ.
     tiles.update(car.current.position.x, car.current.position.z);
@@ -329,7 +334,7 @@ async function start(status: HTMLElement, help: HTMLElement, loading: HTMLElemen
     if (quality === settings.quality) return;
     quality = settings.quality;
     const look = qualitySpec(settings.quality);
-    sun.apply(look); foliage.apply(look); lake.apply(look.mirror); setAnisotropy(textures, look.anisotropy); for (const fleet of fleets.values()) fleet.full = look.fullCars;
+    sun.apply(look); foliage.apply(look); street3d.apply(look); lake.apply(look.mirror); setAnisotropy(textures, look.anisotropy); for (const fleet of fleets.values()) fleet.full = look.fullCars;
     resize();
   };
   const menu = new Menu(document.body, {
@@ -427,7 +432,7 @@ async function start(status: HTMLElement, help: HTMLElement, loading: HTMLElemen
   const rehearse = () => {
     if (rehearsal === "chờ") { rehearsal = "đang chạy"; say("Đang khởi động máy"); mode = "race"; startRace(); race!.takeOver(); return; }
     if (race && race.clock < REHEARSAL) return;
-    rehearsal = "xong"; foliage.warming = false; warm.removeFromParent();
+    rehearsal = "xong"; foliage.warming = street3d.warming = false; warm.removeFromParent();
     // Vẽ thử cả ba xe một lần nữa trong đúng ánh sáng của mức đồ họa đang chọn, để lần đầu bấm V không khựng.
     for (const each of views3d.values()) { each.visible = true; each.root.position.copy(view.root.position); }
     renderer.render(scene, camera);
@@ -455,7 +460,8 @@ async function start(status: HTMLElement, help: HTMLElement, loading: HTMLElemen
     camera: (mode) => { chase.mode = mode; chase.snap(); },
     car: async (id) => { const next = CARS.find((c) => c.id === id); if (!next) throw new Error(`Không có xe "${id}"`); switchCar(next); },
     effects: (on) => { effects.group.visible = on; },
-    placeOnLoop,
+    placeOnLoop, street: () => street3d.stats,
+    placeAt: (x, y, z, heading, kmh) => { car.place({ x, y, z }, heading); car.body.setLinvel({ x: Math.sin(heading) * kmh / 3.6, y: 0, z: Math.cos(heading) * kmh / 3.6 }, true); pilot.start(x, z); settle(); },
     state: () => {
       const { x, y, z } = car.current.position;
       return {
@@ -497,6 +503,7 @@ async function start(status: HTMLElement, help: HTMLElement, loading: HTMLElemen
     // Mặt đường dưới xe chưa tải xong thì giữ xe đứng yên, không cho rơi.
     if (onGround) {
       const { controls } = input;
+      if (mode !== "menu") frames.time("physics", () => street3d.step(STEP, world, race ? race.racers.map((racer) => racer.car) : [car]));
       if (piloting && (controls.throttle > 0 || controls.brake > 0)) { piloting = false; hud.say("Bạn đang lái"); }
       if (race) {
         const meeting = race;
@@ -589,7 +596,7 @@ async function start(status: HTMLElement, help: HTMLElement, loading: HTMLElemen
     if (race) frames.time("view", () => { for (const [id, fleet] of fleets) fleet.update(rivals.filter((rival) => rival.id === id), camera); });
     sinceStream += dt; sinceHud += dt; hudFrames += 1;
     if (sinceStream > 0.1) { sinceStream = 0; frames.time("stream", stream); }
-    frames.time("effects", () => foliage.update(moving, camera));
+    frames.time("effects", () => { foliage.update(moving, camera); street3d.update(moving, planHalf ? plan.position : camera.position); }); FLAG_TIME.value += moving;
     hazeAt(fog, camera.position.y);
     // Đếm gộp lượt vẽ phản chiếu lẫn lượt chính.
     renderer.info.reset();

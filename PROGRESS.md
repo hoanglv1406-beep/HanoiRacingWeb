@@ -29,11 +29,20 @@ Cập nhật: 2026-12-31
 | Mục | FPS | 1% thấp | Lượt vẽ | Tam giác |
 | --- | --- | --- | --- | --- |
 | 2. Lá cây, cửa hàng, đảo Tháp Rùa, mái bằng | 141,0 | 71 | 267 | 1,31 triệu |
+| 3. Sức sống đường phố | 132 đến 140 | 65 đến 70 | 269 | 1,35 triệu |
+
+Hôm nay máy chậm hơn hôm đo phần B: bản `main` đo lại cùng lúc chỉ được 141 đến 143 FPS, 1% thấp 71 đến 72. So với bản đó, đồ vỉa hè và khán giả thêm khoảng 0,5 ms CPU mỗi khung.
 
 Mục 2:
 - Lá đơn dài khoảng 8 đến 11 cm, lá nhỏ kiểu si 6 đến 8 cm, tàu lá phượng 12 đến 17 cm (trước là 45 cm). Ảnh lá tăng lên 2048 px, thêm 1,8 MB tải.
 - Trong cửa hàng là căn phòng sâu 3,2 m tính trong shader (`src/world/shops.ts`), hình vẽ ở `scripts/build-shops.mjs`. 229 gian có biển: 127 gian mở đủ tám kiểu khớp biển, 102 gian đóng cửa cuốn.
 - Bờ đảo Tháp Rùa lệch bờ vẽ trong OSM tối đa 1,7 m, diện tích giữ nguyên. Tuyến đua, cây, đèn, va chạm không đổi một con số nào: `tools/map/dress.py dao` chỉ dựng lại phần đảo.
+
+Mục 3:
+- `tools/map/street.py` bày 712 món trước các gian cửa hàng: 150 xe máy, 15 xe đạp, 7 xe đẩy, 86 bàn, 290 ghế nhựa, 12 thùng rác, 152 chậu cây. Mọi món cách mép đường từ 1,5 m, không vướng cây, đèn, hành lang đua.
+- Quanh vạch xuất phát khi đua: 100 đoạn rào có va chạm, 393 khán giả (gần là lưới, xa là ảnh phẳng), cờ đuôi nheo, băng rôn ngang đường.
+- Hình dựng hết bằng mã (`src/world/streetShapes.ts`), gói vào ba lượt vẽ và một lưới đổ bóng (`src/world/shapePack.ts`). Bản đầu dùng BatchedMesh tốn thêm tới 1 ms CPU nên đã bỏ.
+- Húc vào thì đồ văng, xe mất đúng phần động lượng đã truyền; nhiều nhất 20 món cùng văng; đua lại thì về chỗ cũ. Thử bằng `node scripts/street-test.mjs`: đạt cả sáu mục.
 
 ## GĐ4 phần B: nhật ký từng mục
 Đo nhanh bằng `node scripts/nhanh.mjs`: 6 xe thể thao, 20 giây, mức Vừa, 1080p.

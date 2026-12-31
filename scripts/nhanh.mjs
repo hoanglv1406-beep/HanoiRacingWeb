@@ -1,5 +1,5 @@
 // Kiểm nhanh sau mỗi mục (khoảng 45 giây): đo 20 giây đua 6 xe bám sát rồi chụp 3 góc đang lái. Cần `npm run build` trước.
-// Dùng: node scripts/nhanh.mjs <tên lượt> [low|medium|high] [khongdo] [khonglai] [troi:trua|hoanghon|dem|mua] [tên=x,y,z,tx,ty,tz ...]   Ảnh vào artifacts/gd4c/<tên lượt>/.
+// Dùng: node scripts/nhanh.mjs <tên lượt> [low|medium|high] [khongdo] [khonglai] [vaodua: chụp khi đang tính giờ, có rào, cờ, khán giả] [troi:trua|hoanghon|dem|mua] [tên=x,y,z,tx,ty,tz ...]   Ảnh vào artifacts/gd4c/<tên lượt>/.
 // Tham số cuối chụp thêm góc tùy ý: mắt ở (x, y, z) nhìn tới (tx, ty, tz). "khongdo" bỏ phần đo.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { preview } from "vite";
@@ -35,7 +35,7 @@ try {
     console.log(JSON.stringify({ ...report, stats: undefined }));
     await page.keyboard.press("Escape"); await wait(250); await go("Về menu");
   }
-  await go("Chạy tự do"); await go("Lên đường"); await wait(300);
+  if (args.includes("vaodua")) { await go("Tính giờ"); await go("Vào đua"); await page.waitForFunction(() => window.__race.state().running, { timeout: 15000 }); } else { await go("Chạy tự do"); await go("Lên đường"); } await wait(300);
   const shoot = async (name) => { await wait(350); report.stats[name] = await page.evaluate(() => window.__view.stats()); await page.screenshot({ path: `${OUT}/${name}.jpg`, type: "jpeg", quality: 90 }); };
   const style = await page.addStyleTag({ content: "#menu, .menu, [aria-label=Menu] { display: none !important }" });
   for (const [name, s, camera] of DRIVE) {

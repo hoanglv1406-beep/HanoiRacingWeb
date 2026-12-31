@@ -11,7 +11,8 @@ export const GANTRY_GAP = 1.2;
 export class BarrierColliders {
   private readonly list: RAPIER.Collider[] = [];
 
-  constructor(world: RAPIER.World, track: Track) {
+  /** `fence`: rào khán giả quanh vạch xuất phát, [x, y, z, góc quanh trục đứng], mỗi đoạn dài 2 m. */
+  constructor(world: RAPIER.World, track: Track, fence: readonly (readonly [number, number, number, number])[] = []) {
     const add = (length: number, x: number, y: number, z: number, angle: number) => this.list.push(world.createCollider(
       // Camera và tia bánh xe nhìn xuyên qua, chỉ thân xe va vào.
       RAPIER.ColliderDesc.cuboid(length / 2, (LOW + HIGH) / 2, THICK / 2).setTranslation(x, y + (HIGH - LOW) / 2, z)
@@ -23,6 +24,7 @@ export class BarrierColliders {
       }
     }
     for (const [x, y, z] of track.gantry(GANTRY_GAP)) add(0.4, x, y, z, 0);
+    for (const [x, y, z, angle] of fence) add(2.1, x, y, z, angle);
   }
 
   set enabled(on: boolean) { for (const collider of this.list) collider.setEnabled(on); }

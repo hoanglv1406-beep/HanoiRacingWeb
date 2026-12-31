@@ -100,7 +100,7 @@ export class Foliage {
     // ---- đá quanh đảo Tháp Rùa
     const rocks = all.flatMap((tile) => tile.rocks ?? []), pile = new THREE.InstancedMesh(shoreRock(), stone, rocks.length), turned = new THREE.Object3D();
     rocks.forEach(([x, y, z, size, turn], i) => { const s = size! / 100; turned.position.set(x! / 100, y! / 100, z! / 100); turned.rotation.set(luck(i, 7) * 0.5, turn! * Math.PI / 180, luck(i, 8) * 0.5); turned.scale.set(s * (0.9 + 0.5 * luck(i, 9)), s * (0.6 + 0.35 * luck(i, 10)), s); turned.updateMatrix(); pile.setMatrixAt(i, turned.matrix); });
-    pile.computeBoundingSphere(); pile.castShadow = pile.receiveShadow = true; pile.layers.enable(MIRRORED); this.group.add(pile);
+    pile.computeBoundingSphere(); pile.receiveShadow = true; pile.layers.enable(MIRRORED); this.group.add(pile);
 
     // ---- hoa và cỏ nước
     const small = this.smallMaterial(textures, false), bunches = all.flatMap((tile) => tile.flowers ?? []);

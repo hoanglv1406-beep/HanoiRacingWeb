@@ -108,6 +108,9 @@ Vị trí, hướng, mặt bằng theo OSM; hoa văn và tỉ lệ từng phần
 - OSM vẽ bờ đảo bằng vài đoạn thẳng. Bờ cong, đá và cỏ nước trong game là phỏng đoán, lệch bờ OSM tối đa 1,7 m, diện tích giữ nguyên.
 - Đồ bày trong cửa hàng là hình tự vẽ theo nghề trên biển, không chụp lại cửa hàng thật nào.
 
+## Đồ vỉa hè và khán giả (GĐ4 phần C)
+- Xe máy, bàn ghế, xe đẩy, chậu cây rải theo quy tắc trước các gian cửa hàng trong game, không phải vị trí thật. Khán giả, rào, cờ, băng rôn là của giải đua hư cấu.
+
 ## Độ chính xác của chính OSM
 So 41 nhà lớn với footprint Microsoft vẽ từ ảnh vệ tinh: lệch trung vị 2,6 m; nhìn chung OSM nằm lệch khoảng 0,9 m về phía tây và 0,9 m về phía nam so với Microsoft. Đây là sai khác giữa hai nguồn, không biết nguồn nào đúng hơn. Các sai số trong báo cáo GĐ1 là so với OSM, chưa phải so với đo đạc thực địa.
 
