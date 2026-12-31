@@ -34,7 +34,7 @@ describe("âm thanh", () => {
   });
   it("đỉnh bị ghìm mềm dưới 1", () => { for (let x = -4; x <= 4; x += 0.05) { expect(Math.abs(softClip(x))).toBeLessThan(0.985); expect(softClip(x + 0.05)).toBeGreaterThanOrEqual(softClip(x)); } expect(softClip(0.5)).toBe(0.5); });
   it("cài đặt cũ vẫn đọc được, số hỏng thì về mặc định", () => {
-    const store = (text: string) => ({ getItem: () => text, setItem: () => undefined });
+    const store = (text: string) => ({ getItem: () => text, setItem: () => undefined, removeItem: () => undefined });
     expect(loadSettings(store('{"volume":0.4,"shake":0.5}'))).toMatchObject({ volume: 0.4, engine: 1, effects: 1, music: 0.6, musicOn: true });
     expect(loadSettings(store('{"engine":7,"music":"to","musicOn":false}'))).toMatchObject({ engine: 1, music: 0.6, musicOn: false });
   });

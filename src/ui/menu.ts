@@ -3,13 +3,15 @@ import { LEVELS } from "../race/aiDriver";
 import { clockText } from "../race/format";
 import { RACE_LAPS, type Race, RIVALS } from "../race/race";
 import type { LapRecord } from "../race/records";
+import { assignKey, assignPad, type Bindings, type Command, COMMANDS, defaults, isStick, keyName, padName } from "../vehicle/bindings";
 import { CARS, type CarModel } from "../vehicle/cars";
+import { activePad } from "../vehicle/driverInput";
 import { QUALITIES } from "../view/quality";
 import { SKIES, skyKind } from "../view/weatherKinds";
 import type { Settings } from "./settings";
 
 export type GameMode = "trial" | "free" | "race";
-export type Screen = "main" | "car" | "settings" | "keys" | "pause" | "results" | "bench";
+export type Screen = "main" | "car" | "settings" | "keys" | "pause" | "results" | "bench" | "welcome";
 
 export interface MenuHooks {
   play(mode: GameMode): void;
@@ -21,17 +23,17 @@ export interface MenuHooks {
   settings(next: Settings): void;
   /** Chạy bài đo hiệu năng 60 giây. */
   measure(): void;
+  /** Bảng phím vừa đổi. */
+  keys(): void;
+  /** Vào bài học lái; đánh dấu đã hỏi lần đầu; đo nhanh rồi tự chọn mức đồ họa. */
+  learn(): void; seen(): void; auto(): void;
 }
+const HELP_KEYS = "Chọn một ô rồi bấm phím mới. Cố định: Esc tạm dừng, F2 chỉnh xe, F3 bảng kỹ thuật, F11 toàn màn hình.";
 
 const MODES: { id: GameMode; name: string; about: string; go: string }[] = [
   { id: "trial", name: "Tính giờ", about: "Phá kỷ lục của chính mình quanh Hồ Gươm", go: "Vào đua" },
   { id: "free", name: "Chạy tự do", about: "Cả khu phố quanh hồ, không rào chắn", go: "Lên đường" },
   { id: "race", name: "Đua với AI", about: `${RIVALS} đối thủ, ${RACE_LAPS} vòng, ba độ khó`, go: "Vào đua" },
-];
-const KEYS: [action: string, keyboard: string, pad: string][] = [
-  ["Ga", "W hoặc ↑", "RT"], ["Phanh, lùi", "S hoặc ↓", "LT"], ["Lái", "A D hoặc ← →", "Cần trái"], ["Phanh tay", "Space", "A"],
-  ["Đổi camera", "C", "Y"], ["Đặt lại xe", "R", "B"], ["Tạm dừng", "Esc", "Start"],
-  ["Đổi xe (chạy tự do)", "V", "RB"], ["Camera bay (chạy tự do)", "F", "View"], ["Chỉnh thông số xe", "F2", ""], ["Bảng kỹ thuật", "F3", ""], ["Toàn màn hình", "F11", ""],
 ];
 /** Đầu và cuối thang của ba thanh so sánh. */
 const BARS: { label: string; text(car: CarModel): string; part(car: CarModel): number }[] = [
@@ -62,19 +64,23 @@ export class Menu {
   private model: CarModel = CARS[0]!;
   private readonly title = make("h2"); private readonly name = make("h3"); private readonly bars = make("div", "bars");
   private readonly rivals = make("div", "choices");
+  private readonly keyNote = make("p", "note", HELP_KEYS); private readonly greeting = make("p", "note"); private readonly cells: { cell: HTMLButtonElement; text(): string; name: string }[] = [];
   /** Vẽ lại dòng chọn trời, khi kiểu trời bị đổi từ bên ngoài (tải ảnh hỏng nên quay về trời cũ). */
   private showSky = (): void => undefined;
   private readonly result = { title: make("h2"), note: make("p", "note"), table: make("tbody") };
   private readonly measured = { note: make("p", "note"), table: make("tbody") };
   private readonly measure = button("small", () => this.hooks.measure(), "Đo hiệu năng (khoảng 70 giây)");
+  private readonly auto = button("small", () => undefined, "Tự chọn đồ họa theo máy"); private readonly autoNote = make("p", "auto");
   private readonly record = make("p", "record"); private readonly go = button("primary", () => this.hooks.play(this.mode));
   /** Nút tay cầm đang giữ và lúc được lặp lại lệnh di chuyển. */
   private readonly held = new Set<string>();
   private repeatAt = 0;
+  /** Mọi nút tay cầm đã nhả ra từ lúc bắt đầu chờ gán. */
+  private padFree = false;
 
-  constructor(parent: HTMLElement, private readonly hooks: MenuHooks, private readonly settings: Settings) {
+  constructor(parent: HTMLElement, private readonly hooks: MenuHooks, private readonly settings: Settings, private readonly bindings: Bindings) {
     this.root.setAttribute("aria-label", "Menu");
-    this.screens = { main: this.main(), car: this.garage(), settings: this.options(), keys: this.help(), pause: this.pause(), results: this.results(), bench: this.bench() };
+    this.screens = { main: this.main(), car: this.garage(), settings: this.options(), keys: this.keyScreen(), welcome: this.welcome(), pause: this.pause(), results: this.results(), bench: this.bench() };
     for (const [name, node] of Object.entries(this.screens)) { node.dataset.screen = name; node.hidden = true; this.root.append(node); }
     this.root.hidden = true;
     // Rê chuột tới đâu thì chọn tới đó, để chuột và bàn phím không chỉ hai chỗ khác nhau.
@@ -92,14 +98,18 @@ export class Menu {
   get screen(): Screen | undefined { return this.trail.at(-1); }
 
   /** Mở menu ở một màn hình gốc (main hoặc pause). */
-  show(screen: Screen): void { this.trail.length = 0; this.trail.push(screen); this.render(); }
-  hide(): void { this.root.hidden = true; if (this.credits.open) this.credits.close(); (document.activeElement as HTMLElement | null)?.blur(); }
+  show(screen: Screen): void { this.cancelCapture(); this.trail.length = 0; this.trail.push(screen); this.render(); }
+  hide(): void { this.cancelCapture(); this.root.hidden = true; if (this.credits.open) this.credits.close(); (document.activeElement as HTMLElement | null)?.blur(); }
 
   /** Xe đang trưng bày vừa đổi từ bên ngoài. */
   use(model: CarModel): void { this.model = model; this.showSky(); this.renderCar(); }
 
+  /** Mở lại Cài đặt từ menu chính, sau khi đo máy. */
+  enterSettings(note: string): void { this.trail.splice(0, Infinity, "main", "settings"); this.showGraphics(); this.render(); this.autoNote.textContent = note; this.auto.focus(); }
+
   private enter(screen: Screen): void { this.trail.push(screen); this.render(); }
   private back(): void {
+    this.cancelCapture();
     if (this.trail.length > 1) { const from = this.trail.pop()!; this.render(from); } else if (this.screen === "pause") this.hooks.resume();
   }
 
@@ -109,7 +119,7 @@ export class Menu {
     this.root.dataset.screen = this.screen;
     if (this.screen === "car") this.renderCar();
     // Đang dở cuộc đua thì không đo, vì đo xong sẽ mất cuộc đua đó.
-    this.measure.hidden = this.trail[0] !== "main";
+    this.measure.hidden = this.auto.hidden = this.trail[0] !== "main"; this.autoNote.textContent = "";
     // Quay lại thì chọn đúng mục vừa vào.
     const items = this.items();
     (items.find((item) => from !== undefined && (item.dataset.to === from || (from === "car" && item.dataset.mode === this.mode))) ?? items.find((item) => item.classList.contains("primary")) ?? items[0])?.focus();
@@ -121,8 +131,16 @@ export class Menu {
       const item = button("mode", () => { this.mode = id; this.enter("car"); }, make("strong", "", name), make("span", "", about));
       item.dataset.mode = id; list.append(item);
     }
-    return make("section", "", make("header", "plate", make("h1", "", "Hà Nội Racing"), make("p", "", "Vòng Hồ Gươm dài 1.731 m")), list, make("footer", "", this.link("Cài đặt", "settings"), this.link("Bảng phím", "keys"), button("small", () => this.credits.showModal(), "Credits")));
+    return make("section", "", make("header", "plate", make("h1", "", "Hà Nội Racing"), make("p", "", "Vòng Hồ Gươm dài 1.731 m")), list, make("footer", "", this.link("Cài đặt", "settings"), this.link("Bảng phím", "keys"), button("small", () => this.hooks.learn(), "Học lái"), this.musicButton(), button("small", () => this.credits.showModal(), "Credits")));
   }
+
+  /** Nút bật tắt nhạc ngay ở menu chính. */
+  private musicButton(): HTMLButtonElement {
+    const node = button("small", () => { this.settings.musicOn = !this.settings.musicOn; this.hooks.settings(this.settings); this.showMusic(); });
+    this.showMusic = () => { node.textContent = this.settings.musicOn ? "Tắt nhạc" : "Bật nhạc"; }; this.showMusic(); return node;
+  }
+  private showMusic = (): void => undefined;
+  private showGraphics = (): void => undefined;
 
   private link(label: string, to: Screen, className = "small"): HTMLButtonElement { const node = button(className, () => this.enter(to), label); node.dataset.to = to; return node; }
   private backButton(label = "Quay lại"): HTMLButtonElement { return button("small", () => this.back(), label); }
@@ -192,9 +210,11 @@ export class Menu {
       show(); input.dataset.key = key;
       return make("label", "slider", make("span", "", label), value, input);
     };
-    return make("section", "", make("h2", "", "Cài đặt"), slider("volume", "Âm lượng tổng"), slider("engine", "Động cơ"), slider("effects", "Hiệu ứng, không khí"), slider("music", "Nhạc menu"),
-      this.choice("Nhạc", [{ text: "Bật", about: "Chỉ phát ở menu" }, { text: "Tắt", about: "Menu im lặng" }], () => Number(!this.settings.musicOn), (i) => { this.settings.musicOn = i === 0; }), slider("shake", "Rung camera khi va chạm"),
-      this.choice("Đồ họa", QUALITIES.map(({ name, about }) => ({ text: name, about })), () => QUALITIES.findIndex(({ id }) => id === this.settings.quality), (i) => { this.settings.quality = QUALITIES[i]!.id; }), this.measure, make("footer", "", this.backButton()));
+    const section = make("section", "", make("h2", "", "Cài đặt"), slider("volume", "Âm lượng tổng"), slider("engine", "Động cơ"), slider("effects", "Hiệu ứng, không khí"), slider("music", "Nhạc menu"),
+      this.choice("Nhạc", [{ text: "Bật", about: "Chỉ phát ở menu" }, { text: "Tắt", about: "Menu im lặng" }], () => Number(!this.settings.musicOn), (i) => { this.settings.musicOn = i === 0; this.showMusic(); }), slider("shake", "Rung khi va chạm"));
+    const graphics = this.choice("Đồ họa", QUALITIES.map(({ name, about }) => ({ text: name, about })), () => QUALITIES.findIndex(({ id }) => id === this.settings.quality), (i) => { this.settings.quality = QUALITIES[i]!.id; });
+    this.auto.addEventListener("click", () => this.hooks.auto()); this.showGraphics = () => { graphics.dispatchEvent(new Event("show")); };
+    section.append(graphics, this.auto, this.autoNote, this.measure, make("footer", "", this.backButton())); return section;
   }
 
   private bench(): HTMLElement {
@@ -218,11 +238,58 @@ export class Menu {
     this.trail.splice(0, Infinity, "main", "settings", "bench"); this.render();
   }
 
-  private help(): HTMLElement {
-    const table = make("table", "", make("thead", "", make("tr", "", ...["", "Bàn phím", "Tay cầm"].map((text) => make("th", "", text)))));
-    table.append(make("tbody", "", ...KEYS.map(([action, keyboard, pad]) => make("tr", "", make("th", "", action), make("td", "", keyboard), make("td", "", pad)))));
-    return make("section", "", make("h2", "", "Bảng phím"), table, make("footer", "", this.backButton()));
+  // ---- bảng phím
+
+  /** Đang chờ người chơi bấm phím hoặc nút mới cho ô này. `clash` là phím vừa báo trùng, bấm lại lần nữa thì đổi chỗ. */
+  private capture: { command: Command; slot: number; pad: boolean; clash: string | number | null; cell: HTMLButtonElement } | null = null;
+
+  private keyScreen(): HTMLElement {
+    const table = make("table", "", make("thead", "", make("tr", "", ...["", "Bàn phím", "Phím phụ", "Tay cầm"].map((text) => make("th", "", text))))), body = make("tbody");
+    COMMANDS.forEach(({ id, name }, row) => {
+      const cells = [0, 1].map((slot) => this.keyCell(id, slot, false, row)); const line = make("tr", "", make("th", "", name), ...cells.map((cell) => make("td", "", cell)));
+      line.append(isStick(id) ? make("td", "fixed", "Cần trái") : make("td", "", this.keyCell(id, 2, true, row))); body.append(line);
+    });
+    table.append(body); this.keyNote.setAttribute("role", "status"); this.showKeys();
+    return make("section", "", make("h2", "", "Bảng phím"), table, this.keyNote, make("footer", "", this.backButton(), button("small", () => { this.cancelCapture(); Object.assign(this.bindings, defaults()); this.changedKeys("Đã về bảng phím mặc định."); }, "Về mặc định")));
   }
+  private keyCell(command: Command, slot: number, pad: boolean, row: number): HTMLButtonElement {
+    const cell = button("key", () => this.beginCapture({ command, slot, pad, clash: null, cell })); cell.dataset.cell = `${row},${slot}`; cell.dataset.command = command;
+    this.cells.push({ cell, text: () => (pad ? padName(this.bindings.pad[command]) : keyName(this.bindings.keys[command][slot] ?? "")), name: `${COMMANDS[row]!.name}, ${pad ? "tay cầm" : slot ? "phím phụ" : "bàn phím"}` }); return cell;
+  }
+  private showKeys(): void { for (const { cell, text, name } of this.cells) { cell.textContent = text(); cell.classList.toggle("empty", text() === "trống"); cell.classList.remove("wait"); cell.setAttribute("aria-label", `${name}: ${text()}`); } }
+  private changedKeys(text: string): void { this.capture = null; this.showKeys(); this.tell(text); this.hooks.keys(); }
+  private tell(text: string, bad = false): void { this.keyNote.textContent = text; this.keyNote.classList.toggle("bad", bad); }
+  private beginCapture(capture: NonNullable<Menu["capture"]>): void {
+    if (capture.pad && !activePad()) { this.tell("Chưa thấy tay cầm. Cắm tay cầm, bấm một nút trên đó rồi thử lại.", true); return; }
+    this.cancelCapture(); this.capture = capture; this.padFree = false; capture.cell.classList.add("wait"); capture.cell.textContent = capture.pad ? "bấm nút…" : "bấm phím…"; this.settle();
+    this.tell(capture.pad ? "Bấm nút muốn dùng trên tay cầm. Esc để thôi." : "Bấm phím muốn dùng. Esc để thôi, Delete để bỏ trống.");
+  }
+  private cancelCapture(): void { if (!this.capture) return; this.capture = null; this.showKeys(); this.tell(HELP_KEYS); }
+  private take(code: string | number): void {
+    const { command, slot, pad, clash } = this.capture!, swap = clash === code, name = pad ? padName(code as number) : keyName(code as string), what = COMMANDS.find(({ id }) => id === command)!.name;
+    const { text, clash: other } = pad ? assignPad(this.bindings, command, code as number, swap) : assignKey(this.bindings, command, slot, code as string, swap);
+    if (text) { this.capture!.clash = other ? code : null; this.tell(text, true); return; }
+    this.changedKeys(`${what}: ${name}.${swap ? " Lệnh kia đã nhận phím cũ." : ""}`);
+  }
+  /** Phím bấm trong lúc chờ gán. */
+  private captureKey(event: KeyboardEvent): void {
+    event.preventDefault(); if (event.repeat) return; const { command, slot, pad } = this.capture!;
+    if (event.code === "Escape") { this.cancelCapture(); return; }
+    if (pad) return;
+    if (event.code === "Delete") {
+      const keys = this.bindings.keys[command]; if (keys.filter((code, i) => i !== slot && code).length === 0) { this.tell("Mỗi lệnh phải còn ít nhất một phím.", true); return; }
+      keys[slot] = ""; this.changedKeys("Đã bỏ trống."); return;
+    }
+    this.take(event.code);
+  }
+
+  /** Lần đầu mở game: mời học lái, và báo mức đồ họa vừa tự chọn. */
+  private welcome(): HTMLElement {
+    return make("section", "", make("h2", "", "Lần đầu chơi?"), make("p", "note", "Bài học ngắn khoảng 1 phút: tăng tốc, lái, phanh, drift. Chạy thử trên đường quanh hồ, không tính giờ."), this.greeting,
+      make("div", "list", button("primary", () => this.hooks.learn(), "Học lái"), button("", () => { this.hooks.seen(); this.show("main"); }, "Bỏ qua, vào menu")));
+  }
+  /** @param text dòng báo mức đồ họa, để trống nếu không đo. */
+  showWelcome(text: string): void { this.greeting.textContent = text; this.showGraphics(); this.show("welcome"); }
 
   private pause(): HTMLElement {
     return make("section", "", make("h2", "", "Tạm dừng"), make("div", "list",
@@ -237,6 +304,14 @@ export class Menu {
 
   private move(direction: "up" | "down" | "left" | "right"): void {
     const items = this.items(), current = document.activeElement as HTMLElement, at = items.indexOf(current), step = direction === "up" || direction === "left" ? -1 : 1;
+    // Bảng phím đi theo ô: lên xuống giữ nguyên cột.
+    const cell = current.dataset?.cell?.split(",").map(Number);
+    if (cell) {
+      const [row, column] = cell as [number, number], next = direction === "up" || direction === "down" ? items.find((item) => item.dataset.cell === `${row + step},${column}`) ?? (column === 2 ? items.find((item) => item.dataset.cell === `${row + 3 * step},2`) : undefined) : items.find((item) => item.dataset.cell === `${row},${column + step}`);
+      if (next) { next.focus(); return; }
+      if (direction === "left" || direction === "right") return;
+      (step > 0 ? items.find((item) => !item.dataset.cell) : items.at(-1))?.focus(); return;
+    }
     if (direction === "left" || direction === "right") {
       if (current instanceof HTMLInputElement) { if (step < 0) current.stepDown(); else current.stepUp(); current.dispatchEvent(new Event("input", { bubbles: true })); return; }
       if (current.classList.contains("choice")) { current.dispatchEvent(new CustomEvent("step", { detail: step })); return; }
@@ -250,6 +325,7 @@ export class Menu {
     if (this.credits.open) { event.stopImmediatePropagation(); return; }
     if (!this.open || event.ctrlKey || event.metaKey || event.altKey || /^F\d+$/.test(event.code)) return;
     event.stopImmediatePropagation();
+    if (this.capture) { this.captureKey(event); return; }
     const direction = ({ ArrowUp: "up", KeyW: "up", ArrowDown: "down", KeyS: "down", ArrowLeft: "left", KeyA: "left", ArrowRight: "right", KeyD: "right" } as const)[event.code as "KeyW"];
     if (direction) { event.preventDefault(); this.move(direction); }
     else if (event.code === "Escape") { event.preventDefault(); if (!event.repeat) this.back(); }
@@ -258,8 +334,13 @@ export class Menu {
 
   /** Gọi mỗi khung hình khi menu đang mở. */
   poll(now: number): void {
-    const pad = navigator.getGamepads?.().find((p) => p?.connected && p.mapping === "standard");
+    const pad = activePad();
     if (!pad) { this.held.clear(); return; }
+    if (this.capture) {
+      const pressed = pad.buttons.findIndex((each) => each.pressed); if (pressed < 0) { this.padFree = true; return; }
+      if (this.padFree && this.capture.pad) { this.padFree = false; this.take(pressed); this.settle(); }
+      return;
+    }
     const [x = 0, y = 0] = pad.axes, down = (i: number) => pad.buttons[i]?.pressed ?? false;
     const wants = { up: down(12) || y < -0.6, down: down(13) || y > 0.6, left: down(14) || x < -0.6, right: down(15) || x > 0.6, ok: down(0), back: down(1), start: down(9) };
     for (const [name, on] of Object.entries(wants) as [keyof typeof wants, boolean][]) {

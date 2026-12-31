@@ -8,7 +8,11 @@
     <link rel="stylesheet" href="/src/ui/ui.css" />
   </head>
   <body>
-    <div id="loading" role="status"><b>HÀ NỘI RACING</b><progress max="1" value="0"></progress><span>Đang tải bản đồ</span></div>
+    <div id="loading"><b>Hà Nội Racing</b><p role="status"><span>Đang tải bản đồ</span><output>0%</output></p><progress max="1" value="0" aria-label="Tiến độ tải"></progress></div>
+    <script>
+      // Mã game không tải được (máy chủ đã tắt) thì main.ts không chạy để báo lỗi, nên báo ngay ở đây.
+      addEventListener("error", (event) => { if (event.target instanceof HTMLScriptElement) document.querySelector("#loading span").textContent = "Không tải được game. Hãy xem cửa sổ choi-game.bat còn mở không, rồi nhấn F5."; }, true);
+    </script>
     <div id="status" class="panel" hidden></div>
     <div id="help" class="panel" hidden></div>
     <button id="credit" class="panel" type="button" title="Xem đầy đủ nguồn và giấy phép">© OpenStreetMap contributors. Nguồn và giấy phép</button>

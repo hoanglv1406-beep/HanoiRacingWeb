@@ -39,6 +39,14 @@ Mục 2, âm thanh. **Chưa có ai nghe tiếng nào.** Mới kiểm tra bằng 
 - Số đo: tổng 2,16 MB; 6 xe cùng chạy đỉnh 0,83, húc liên tục đỉnh 0,91, không chạm trần; không có tiếng "tách"; tốn 0,19 ms CPU mỗi khung.
 - `node scripts/fetch-sounds.mjs`, `tools/audio/build.py`, `tools/audio/check.py`, `node scripts/sound-test.mjs`. Bàn trộn ở `src/audio/mixer.ts`.
 
+Mục 3, trải nghiệm (kiểm tra bằng `node scripts/gd5-giao-dien.mjs lan-dau`, `loi`, `co-chu`):
+- Màn hình tải: ảnh Tháp Rùa chụp trong game (`public/ui/ho-guom.webp`, 89 KB), thanh tiến độ có phần trăm.
+- Đổi phím: `src/vehicle/bindings.ts`, mỗi lệnh hai phím và một nút tay cầm. Trùng thì báo, bấm lần nữa thì hai lệnh đổi phím cho nhau. Esc luôn tạm dừng nên không thể tự khóa mình. Bảng lưu hỏng thì về mặc định.
+- Lần đầu chơi: mời học lái 4 bước (`src/ui/lesson.ts`), mỗi bước tự qua khi làm được, bỏ qua được cả bài hay từng bước, học lại từ menu.
+- Tự chọn đồ họa (`src/core/autoQuality.ts`): chạy cảnh 6 xe sau màn hình tải, đo CPU và card riêng, chọn mức cao nhất tốn dưới 10 ms. Cách đầu tiên (ép CPU chờ card) cho số sai gấp đôi nên đã bỏ. Người đã có cài đặt cũ thì giữ nguyên mức cũ; bấm "Tự chọn đồ họa theo máy" trong Cài đặt để đo.
+- Mất tiêu điểm hay đổi tab thì tạm dừng ở mọi chế độ. Mất mạng, mất WebGL, lỗi giữa chừng: có bảng báo tiếng Việt và nút Tải lại (`src/ui/trouble.ts`).
+- Chữ nhỏ nhất 14 px, không tràn ở 1366x650, 1366x768, 1920x1080.
+
 ## GĐ4 phần C: nhật ký từng mục
 Đo như phần B: 6 xe thể thao, 20 giây, mức Vừa, 1080p. Ảnh thử ở `artifacts/gd4c/`.
 

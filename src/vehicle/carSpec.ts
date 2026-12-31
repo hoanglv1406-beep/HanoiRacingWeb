@@ -74,7 +74,7 @@ export const TUNE_GROUPS: TuneGroup[] = [
     row("rearGrip", "Bám sau", 0.4, 2, 0.01, "Giảm: đuôi dễ văng. Tăng: xe đầm, khó drift."),
   ] },
   { title: "Drift", rows: [
-    row("handbrakeForce", "Lực phanh tay", 0, 15000, 100, "Tăng: nhấn Space thì xe chậm lại nhiều hơn."),
+    row("handbrakeForce", "Lực phanh tay", 0, 15000, 100, "Tăng: kéo phanh tay thì xe chậm lại nhiều hơn."),
     row("handbrakeGrip", "Bám còn lại khi kéo phanh tay", 0.05, 1, 0.01, "Giảm: đuôi văng mạnh và nhanh hơn."),
     row("gripRecovery", "Độ hồi bám (giây)", 0, 1.5, 0.05, "Thời gian đuôi xe bám lại sau khi nhả Space. Dài thì drift lâu hơn."),
     row("slideLimit", "Góc văng tối đa (độ)", 8, 90, 1, "Đuôi văng tới gần góc này thì tự bám lại. 90 là không giới hạn, để drift dài."),

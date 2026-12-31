@@ -25,6 +25,8 @@ export class GameAudio {
   /** "chưa mở", hoặc trạng thái của trình duyệt: running, suspended. */
   get state(): string { return this.context?.state ?? "chưa mở"; }
   get voices(): number { return this.mixer?.voices ?? 0; }
+  /** Tắt hẳn tiếng, khi game đã dừng vì lỗi. */
+  stop(): void { void this.context?.suspend(); }
   beep(high: boolean): void { this.mixer?.beep(high); }
   cheer(): void { this.mixer?.cheer(); }
   hit(event: CarEvent, near = 1): void { this.mixer?.hit(event, near); }

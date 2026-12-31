@@ -60,6 +60,8 @@ Bản ghi của [BigSoundBank](https://bigsoundbank.com), tác giả Joseph Sard
 
 Tự tổng hợp trong `tools/audio/build.py`, không lấy của ai: tiếng máy ba xe, sang số, ống xả nổ, gió, lốp lăn, lốp trên đường ướt, quệt tường, leo vỉa hè, đếm ngược. Nhạc menu tự soạn, cũng dựng bằng file này.
 
+Ảnh màn hình tải `public/ui/ho-guom.webp` chụp trong chính game này.
+
 ## Phông chữ
 [Barlow Semi Condensed](https://github.com/jpt/barlow), © 2017 The Barlow Project Authors, giấy phép SIL Open Font License 1.1, lấy qua gói `@fontsource/barlow-semi-condensed`.
 

@@ -6,7 +6,7 @@ import puppeteer from "puppeteer-core";
  * 1% thấp tụt còn khoảng 50 FPS ngay cả với một trang trống, số đo không còn nói gì về game.
  * @param mode "fullscreen" (toàn màn hình) hoặc "maximized" (cửa sổ phóng to, còn thanh địa chỉ)
  */
-export async function openChrome(mode = "fullscreen", options = {}) {
+export async function openChrome(mode = "fullscreen", { first = false, ...options } = {}) {
   const browser = await puppeteer.launch({
     executablePath: "C:/Program Files/Google/Chrome/Application/chrome.exe", headless: false, defaultViewport: null,
     // Bỏ dòng "Chrome đang bị điều khiển tự động" vì nó chiếm 56 điểm ảnh chiều cao.
@@ -18,6 +18,10 @@ export async function openChrome(mode = "fullscreen", options = {}) {
   const [page] = await browser.pages();
   const session = await page.createCDPSession(), { windowId } = await session.send("Browser.getWindowForTarget");
   await session.send("Browser.setWindowBounds", { windowId, bounds: { windowState: mode } });
+  // Coi trang như luôn có tiêu điểm: game tự tạm dừng khi mất tiêu điểm, bấm sang cửa sổ khác lúc đang đo sẽ làm hỏng bài thử.
+  await session.send("Emulation.setFocusEmulationEnabled", { enabled: true });
+  // Bỏ qua lần chơi đầu (đo máy, mời học lái); bài thử nào cần thì đặt `first: true`.
+  if (!first) await page.evaluateOnNewDocument(() => { try { localStorage.setItem("hanoi-racing.first.1", "xong"); } catch { /* trang trống */ } });
   await new Promise((done) => setTimeout(done, 700));
   return { browser, page };
 }
