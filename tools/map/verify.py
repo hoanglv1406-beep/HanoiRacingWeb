@@ -179,12 +179,13 @@ def microsoft():
 
 
 def check_landmarks(osm, road, graph):
-    building, landmark = load("building"), load("landmark")
+    # Đo trên hình người chơi thấy (tools/map/monuments.py), không phải khối va chạm.
+    building = load("building"); seen = {n: load(f"{n}_gan") for n in ("rua", "huc", "ngoc_son", "but", "buu_dien", "plaza", "nha_hat")}
     reference = microsoft()
     ref_tree = STRtree(reference)
-    items = [("Tháp Rùa", 178995269, landmark, 6), ("Đền Ngọc Sơn", 178995262, landmark, 18), ("Tháp Bút (gò)", 1580455261, landmark, 8),
-             ("Nhà hát Lớn", 37933050, landmark, 60), ("Tràng Tiền Plaza", 1582903212, landmark, 75), ("Tháp Hòa Phong", 1219991538, building, 6),
-             ("Bưu điện Hà Nội", 704153620, building, 80), ("Ngân hàng Nhà nước", 170207454, building, 80)]
+    items = [("Tháp Rùa", 178995269, seen["rua"], 6), ("Đền Ngọc Sơn", 178995262, seen["ngoc_son"], 18), ("Tháp Bút (gò)", 1580455261, seen["but"], 8),
+             ("Nhà hát Lớn", 37933050, seen["nha_hat"], 60), ("Tràng Tiền Plaza", 1582903212, seen["plaza"], 75), ("Tháp Hòa Phong", 1219991538, building, 6),
+             ("Bưu điện Hà Nội", 704153620, np.concatenate([building, seen["buu_dien"]]), 80), ("Ngân hàng Nhà nước", 170207454, building, 80)]
     geod, home = Geod(ellps="WGS84"), to_lonlat(0.0, 0.0)
     rows = []
 
@@ -205,14 +206,16 @@ def check_landmarks(osm, road, graph):
         c = np.array(poly.centroid.coords[0])
         shape = footprint(mesh, c, reach)
         # Bỏ phần không thuộc footprint: nhà liền kề, bậc thềm, mái đua.
-        shape = shape.intersection(poly.buffer(1.5))
+        # Bưu điện chỉ có hình mới ở khối góc (mái đua 0,5 m, bậc thềm): tính cả phần đua ra thì trọng tâm lệch giả 1,7 m.
+        shape = shape.intersection(poly.buffer(0.2 if name.startswith("Bưu điện") else 1.5))
+        assert shape.area > 0.97 * poly.area, f"{name}: hình chỉ phủ {shape.area / poly.area:.0%} mặt bằng"
         got = shape.centroid
         best = max(((reference[k].intersection(poly).area / reference[k].union(poly).area, k) for k in ref_tree.query(poly, predicate="intersects")), default=(0, None))
         other = round(float(reference[best[1]].centroid.distance(poly.centroid)), 2) if best[0] > 0.4 else None
         row(name, (got.x, got.y), c, "tâm footprint", other)
     bridge = osm.ways[9566542]
     c = bridge.xy.mean(axis=0)
-    got = footprint(landmark, c, 26).buffer(0).difference(osm.polygon(osm.ways[1580455261]).buffer(1)).centroid
+    got = footprint(seen["huc"], c, 26).buffer(0).difference(osm.polygon(osm.ways[1580455261]).buffer(1)).centroid
     row("Cầu Thê Húc", (got.x, got.y), c, "giữa cầu")
     # Giao lộ Đinh Tiên Hoàng, Hàng Khay, Tràng Tiền, Hàng Bài: nút trong đồ thị đường so với nút OSM gốc.
     node = np.array(osm.nodes[75617751])

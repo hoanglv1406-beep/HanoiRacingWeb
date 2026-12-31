@@ -1,3 +1,4 @@
+import { type BenchResult, verdictText } from "../core/bench";
 import { LEVELS } from "../race/aiDriver";
 import { clockText } from "../race/format";
 import { RACE_LAPS, type Race, RIVALS } from "../race/race";
@@ -7,7 +8,7 @@ import { QUALITIES } from "../view/quality";
 import type { Settings } from "./settings";
 
 export type GameMode = "trial" | "free" | "race";
-export type Screen = "main" | "car" | "settings" | "keys" | "pause" | "results";
+export type Screen = "main" | "car" | "settings" | "keys" | "pause" | "results" | "bench";
 
 export interface MenuHooks {
   play(mode: GameMode): void;
@@ -17,6 +18,8 @@ export interface MenuHooks {
   /** Kỷ lục đang lưu của một xe. */
   record(car: string): LapRecord | null;
   settings(next: Settings): void;
+  /** Chạy bài đo hiệu năng 60 giây. */
+  measure(): void;
 }
 
 const MODES: { id: GameMode; name: string; about: string; go: string }[] = [
@@ -59,6 +62,8 @@ export class Menu {
   private readonly title = make("h2"); private readonly name = make("h3"); private readonly bars = make("div", "bars");
   private readonly rivals = make("div", "choices");
   private readonly result = { title: make("h2"), note: make("p", "note"), table: make("tbody") };
+  private readonly measured = { note: make("p", "note"), table: make("tbody") };
+  private readonly measure = button("small", () => this.hooks.measure(), "Đo hiệu năng (khoảng 70 giây)");
   private readonly record = make("p", "record"); private readonly go = button("primary", () => this.hooks.play(this.mode));
   /** Nút tay cầm đang giữ và lúc được lặp lại lệnh di chuyển. */
   private readonly held = new Set<string>();
@@ -66,7 +71,7 @@ export class Menu {
 
   constructor(parent: HTMLElement, private readonly hooks: MenuHooks, private readonly settings: Settings) {
     this.root.setAttribute("aria-label", "Menu");
-    this.screens = { main: this.main(), car: this.garage(), settings: this.options(), keys: this.help(), pause: this.pause(), results: this.results() };
+    this.screens = { main: this.main(), car: this.garage(), settings: this.options(), keys: this.help(), pause: this.pause(), results: this.results(), bench: this.bench() };
     for (const [name, node] of Object.entries(this.screens)) { node.dataset.screen = name; node.hidden = true; this.root.append(node); }
     this.root.hidden = true;
     // Rê chuột tới đâu thì chọn tới đó, để chuột và bàn phím không chỉ hai chỗ khác nhau.
@@ -100,6 +105,8 @@ export class Menu {
     for (const [name, node] of Object.entries(this.screens)) node.hidden = name !== this.screen;
     this.root.dataset.screen = this.screen;
     if (this.screen === "car") this.renderCar();
+    // Đang dở cuộc đua thì không đo, vì đo xong sẽ mất cuộc đua đó.
+    this.measure.hidden = this.trail[0] !== "main";
     // Quay lại thì chọn đúng mục vừa vào.
     const items = this.items();
     (items.find((item) => from !== undefined && (item.dataset.to === from || (from === "car" && item.dataset.mode === this.mode))) ?? items.find((item) => item.classList.contains("primary")) ?? items[0])?.focus();
@@ -180,7 +187,28 @@ export class Menu {
       return make("label", "slider", make("span", "", label), value, input);
     };
     return make("section", "", make("h2", "", "Cài đặt"), slider("volume", "Âm lượng"), slider("shake", "Rung camera khi va chạm"),
-      this.choice("Đồ họa", QUALITIES.map(({ name, about }) => ({ text: name, about })), () => QUALITIES.findIndex(({ id }) => id === this.settings.quality), (i) => { this.settings.quality = QUALITIES[i]!.id; }), make("footer", "", this.backButton()));
+      this.choice("Đồ họa", QUALITIES.map(({ name, about }) => ({ text: name, about })), () => QUALITIES.findIndex(({ id }) => id === this.settings.quality), (i) => { this.settings.quality = QUALITIES[i]!.id; }), this.measure, make("footer", "", this.backButton()));
+  }
+
+  private bench(): HTMLElement {
+    return make("section", "", make("h2", "", "Kết quả đo hiệu năng"), this.measured.note, make("table", "", this.measured.table),
+      make("div", "list", button("primary", () => this.hooks.measure(), "Đo lại"), button("", () => this.back(), "Quay lại")));
+  }
+
+  /** Mở bảng kết quả đo, bấm Quay lại thì về Cài đặt. */
+  showBench(result: BenchResult, gpu: string): void {
+    const number = (value: number, digits = 0) => value.toFixed(digits).replace(".", ","), { slow, idleSlow } = result, total = slow.game + slow.machine + slow.unsure;
+    this.measured.note.textContent = verdictText(result);
+    const rows: [string, string][] = [
+      ["Mức đồ họa", `${QUALITIES.find(({ id }) => id === this.settings.quality)!.name}, 6 xe, ${number(result.seconds)} giây`],
+      ["FPS trung bình", number(result.fps, 1)], ["1% thấp", `${number(result.low1, 1)} FPS`], ["Khung lâu nhất", `${number(result.worst, 1)} ms`],
+      ["Lượt vẽ nhiều nhất", number(result.calls)], ["Tam giác nhiều nhất", `${number(result.triangles / 1e6, 2)} triệu`],
+      ["Mỗi khung", `CPU ${number(result.cpu, 1)} ms, card đồ họa ${result.gpu === null ? "không đo được" : `${number(result.gpu, 1)} ms`}`],
+      ["Khung khựng", total ? `${total}: ${slow.game} do game, ${slow.machine} do máy bận, ${slow.unsure} chưa rõ` : "0"],
+      ["Màn hình đứng yên", `${number(idleSlow)} khung khựng mỗi phút`], ["Card đồ họa", gpu],
+    ];
+    this.measured.table.replaceChildren(...rows.map(([label, value]) => make("tr", "", make("th", "", label), make("td", "", value))));
+    this.trail.splice(0, Infinity, "main", "settings", "bench"); this.render();
   }
 
   private help(): HTMLElement {

@@ -20,7 +20,7 @@ def spread(a):
 def leaves(path, size, tint, calm):
     im = Image.open(path).convert("RGBA").resize((size, size), Image.LANCZOS)
     a = np.asarray(im, np.float32) / 255
-    a[..., 3] = np.clip((a[..., 3] - 0.35) * 2.6, 0, 1); 
+    a[..., 3] = np.clip((a[..., 3] - 0.2) * 1.6, 0, 1)
     blobs, n = label(a[..., 3] > 0.3); sizes = np.bincount(blobs.ravel())  # mẩu lá rời nhìn gần thành vệt đen lơ lửng
     a[..., 3] *= np.isin(blobs, np.flatnonzero(sizes > sizes[1:].max() * 0.03)); a = spread(a)
     grey = a[..., :3].mean(2, keepdims=True)
@@ -51,8 +51,8 @@ def tuft(size, blades, tall, width, tone, flowers=None):
 
 if __name__ == "__main__":
     s = 512; sheet = np.zeros((2 * s, 2 * s, 4), np.float32)
-    for i, (tint, calm) in enumerate([((0.78, 0.92, 0.76), 0.54), ((0.78, 0.92, 0.76), 0.54), ((0.98, 1.2, 0.98), 0.62), ((0.98, 1.2, 0.98), 0.62)]):
-        y, x = divmod(i, 2); sheet[y * s:(y + 1) * s, x * s:(x + 1) * s] = leaves(OUT / f"leaf-{i}.png", s, np.array(tint, np.float32), calm)
+    for i in range(4):
+        y, x = divmod(i, 2); sheet[y * s:(y + 1) * s, x * s:(x + 1) * s] = leaves(OUT / f"leaf-{i}.png", s, np.ones(3, np.float32), 1.0)
     save("leaf_c", sheet)
     save("bark_c", color("japanese_camphor_bark", 1024, 0.4, 0.2)); save("bark_n", surface("japanese_camphor_bark", 1024))
     s = 256; green = (74, 104, 44); small = np.zeros((2 * s, 4 * s, 4), np.float32)

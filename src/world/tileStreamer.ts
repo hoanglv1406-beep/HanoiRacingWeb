@@ -10,9 +10,11 @@ const LOAD_RADIUS = 700;
 /** Xa hơn bán kính tải để đi qua lại ranh giới không tải đi tải lại. */
 const KEEP_RADIUS = 850;
 const PARALLEL = 4;
+/** Cách mép công trình chừng này mét thì đổi sang bản đơn giản. */
+const MONUMENT_NEAR = 130;
 
 /** Những lưới đổ bóng. Mặt đường, vỉa hè thấp nên bóng của chúng không ai thấy. */
-const CASTERS: ReadonlySet<string> = new Set(["building", "landmark", "bridge"]);
+const CASTERS: ReadonlySet<string> = new Set(["building", "bridge", "kit"]);
 
 /** Giữ các ô gần camera trong bộ nhớ, giải phóng ô xa. */
 export class TileStreamer {
@@ -32,9 +34,17 @@ export class TileStreamer {
     return rig;
   }
 
-  /** Công trình chính luôn hiện, dù ở xa. */
-  async loadLandmarks(): Promise<void> {
-    const marks = await this.fetch("landmarks.glb"); marks.traverse((node) => node.layers.enable(MIRRORED)); this.group.add(marks);
+  /** Công trình riêng luôn hiện, dù ở xa; mỗi cái có bản `_gan` và `_xa` (tools/map/monuments.py). Khối va chạm của chúng nằm trong colliders.json. */
+  async loadMonuments(): Promise<void> {
+    const { scene } = await this.loader.loadAsync(`${this.base}monuments.glb`), parts = new Map<string, THREE.Mesh>();
+    scene.traverse((node) => { if (node instanceof THREE.Mesh) parts.set(node.name, node); });
+    for (const [name, near] of parts) {
+      if (!name.endsWith("_gan")) continue;
+      const lod = new THREE.LOD(), far = parts.get(name.replace("_gan", "_xa"))!; near.geometry.computeBoundingSphere();
+      const { center, radius } = near.geometry.boundingSphere!; lod.position.copy(center).applyMatrix4(near.matrixWorld);
+      for (const [mesh, distance] of [[near, 0], [far, MONUMENT_NEAR + radius]] as const) { (mesh.material as THREE.Material).dispose(); mesh.material = this.materials.kit; mesh.castShadow = mesh.receiveShadow = true; mesh.position.sub(lod.position); mesh.layers.enable(MIRRORED); lod.addLevel(mesh, distance, 0.06); }
+      lod.layers.enable(MIRRORED); this.group.add(lod);
+    }
   }
 
   get idle(): boolean {

@@ -5,7 +5,7 @@ import type { KTX2Loader } from "three/examples/jsm/loaders/KTX2Loader.js";
  * Chất liệu mặt đất. Lưới của map không có UV: mọi ảnh đặt theo tọa độ thật (mét), đúng cỡ ngoài đời, khít qua ranh giới các ô.
  * Ảnh chi tiết có màu trung bình 0,5 và được nhân với màu của map, xem tools/look/surfaces.py.
  */
-export type SurfaceName = "road" | "sidewalk" | "ground" | "water" | "bridge" | "marking" | "building" | "landmark";
+export type SurfaceName = "road" | "sidewalk" | "ground" | "water" | "bridge" | "marking" | "building" | "kit";
 export type SurfaceTextures = Record<"asphalt_c" | "asphalt_n" | "paving_c" | "paving_n" | "grass_c" | "grass_n" | "macro" | "decal_c" | "decal_n", THREE.Texture>;
 
 const TEXTURES = ["asphalt_c", "asphalt_n", "paving_c", "paving_n", "grass_c", "grass_n", "macro", "decal_c", "decal_n"] as const;
@@ -44,17 +44,32 @@ const ASPHALT = `
   }
 `;
 
-interface Recipe { uniforms: Record<string, THREE.Texture>; head: string; /** Sửa `diffuseColor`, đặt `bump` (pháp tuyến theo trục thế giới) và `rough`. */ body: string }
+/** Màu cỏ tại một điểm, dùng chung cho thảm và khóm cỏ: chỗ xanh non, chỗ hơi úa, đổi rất dần. */
+export const TURF = `
+  vec3 turfAt(vec2 at) {
+    float wide = textureLod(tMacro, mat2(0.7986, -0.6018, 0.6018, 0.7986) * at / 61.0, 2.0).g, near = textureLod(tMacro, at / 23.0, 2.0).g;
+    return mix(vec3(0.070, 0.112, 0.026), vec3(0.112, 0.138, 0.040), wide) * (0.88 + 0.24 * near);
+  }
+`;
 
-const patch = (material: THREE.MeshStandardMaterial, name: string, macro: THREE.Texture, { uniforms, head, body }: Recipe): THREE.MeshStandardMaterial => {
+interface Recipe { uniforms: Record<string, THREE.Texture>; vertexHead?: string; vertexBody?: string; head: string; /** Sửa `diffuseColor`, đặt `bump` (pháp tuyến theo trục thế giới), `rough` và `shine` (0..1, kính). */ body: string }
+
+export const patch = (material: THREE.MeshStandardMaterial, name: string, macro: THREE.Texture, { uniforms, vertexHead = "", vertexBody = "", head, body }: Recipe): THREE.MeshStandardMaterial => {
   material.onBeforeCompile = (shader) => {
     shader.uniforms.tMacro = { value: macro };
     for (const [key, value] of Object.entries(uniforms)) shader.uniforms[key] = { value };
-    shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vPlace; varying vec3 vUpward;")
-      .replace("#include <project_vertex>", "#include <project_vertex>\nvPlace = (modelMatrix * vec4(transformed, 1.0)).xyz; vUpward = mat3(modelMatrix) * normal;");
+    shader.vertexShader = shader.vertexShader.replace("#include <common>", `#include <common>\nvarying vec3 vPlace; varying vec3 vUpward;${vertexHead}`)
+      .replace("#include <project_vertex>", `#include <project_vertex>
+#ifdef USE_INSTANCING
+  mat4 put = modelMatrix * instanceMatrix;
+#else
+  mat4 put = modelMatrix;
+#endif
+vPlace = (put * vec4(transformed, 1.0)).xyz; vUpward = mat3(put) * normal;${vertexBody}`);
     shader.fragmentShader = shader.fragmentShader.replace("#include <common>", `#include <common>\n${HEAD}${head}`)
-      .replace("#include <color_fragment>", `#include <color_fragment>\nvec3 facing = normalize(vUpward), bump = facing; float rough = roughness;\n${body}`)
+      .replace("#include <color_fragment>", `#include <color_fragment>\nvec3 facing = normalize(vUpward), bump = facing; float rough = roughness, shine = 0.0;\n${body}`)
       .replace("#include <roughnessmap_fragment>", "float roughnessFactor = rough;")
+      .replace("#include <metalnessmap_fragment>", "float metalnessFactor = metalness + shine * 0.35;")
       .replace("#include <normal_fragment_maps>", "normal = normalize((viewMatrix * vec4(bump, 0.0)).xyz);");
   };
   material.customProgramCacheKey = () => name;
@@ -62,14 +77,14 @@ const patch = (material: THREE.MeshStandardMaterial, name: string, macro: THREE.
 };
 
 /** Đá granit và xi măng: hạt mịn lấy từ ảnh nhiễu, dùng cho bó vỉa, kè, mặt đứng. */
-const STONE = `
+export const STONE = `
   vec3 stoneTone(vec2 at) {
     vec3 fine = texture2D(tMacro, at / 1.3).rgb, wide = texture2D(tMacro, at / 9.0).rgb;
     return vec3(1.0 + (fine.b - 0.5) * 0.42 + (wide.g - 0.5) * 0.3);
   }
 `;
 
-export function createSurfaces(t: SurfaceTextures, anisotropy: number, water: THREE.Material): Record<SurfaceName, THREE.Material> {
+export function createSurfaces(t: SurfaceTextures, anisotropy: number, water: THREE.Material, building: THREE.Material, kit: THREE.Material): Record<SurfaceName, THREE.Material> {
   setAnisotropy(t, anisotropy);
   const plain = (options: THREE.MeshStandardMaterialParameters = {}) => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, ...options });
   const asphalt = { tAsphalt: t.asphalt_c, tAsphaltN: t.asphalt_n };
@@ -96,19 +111,17 @@ export function createSurfaces(t: SurfaceTextures, anisotropy: number, water: TH
         vec2 at = vec2(abs(facing.x) > abs(facing.z) ? vPlace.z : vPlace.x, vPlace.y);
         diffuseColor.rgb *= stoneTone(at);
       }` }),
-    ground: patch(plain(), "đất", t.macro, { uniforms: { tGrass: t.grass_c, tGrassN: t.grass_n, ...asphalt }, head: `uniform sampler2D tGrass, tGrassN;${ASPHALT}`, body: `
+    ground: patch(plain(), "đất", t.macro, { uniforms: { tGrass: t.grass_c, tGrassN: t.grass_n, ...asphalt }, head: `uniform sampler2D tGrass, tGrassN;${ASPHALT}${TURF}`, body: `
       if (diffuseColor.g > diffuseColor.r) {
         vec2 at = vPlace.xz / 2.0, other = TURN * vPlace.xz / 2.6 + 0.2;
-        float pick = smoothstep(0.35, 0.65, texture2D(tMacro, vPlace.xz / 23.0).g), wide = texture2D(tMacro, TURN * vPlace.xz / 61.0).g;
+        float pick = smoothstep(0.35, 0.65, texture2D(tMacro, vPlace.xz / 23.0).g);
         vec3 blades = mix(texture2D(tGrass, at).rgb, texture2D(tGrass, other).rgb, pick);
-        // Chỗ xanh non, chỗ úa vàng, chỗ trơ đất.
-        vec3 turf = mix(vec3(0.085, 0.125, 0.035), vec3(0.15, 0.155, 0.055), wide);
-        diffuseColor.rgb = turf * blades / GREY * (0.8 + 0.4 * pick);
+        diffuseColor.rgb = turfAt(vPlace.xz) * mix(vec3(1.0), blades / GREY, 0.8);
         bump = lift(texture2D(tGrassN, at).rg, 0.9); rough = 0.95;
       } else { vec3 tone; asphalt(vPlace.xz * 1.3, tone, bump, rough); diffuseColor.rgb *= mix(vec3(1.0), tone, 0.8); }` }),
     bridge: patch(plain(), "cầu", t.macro, { uniforms: {}, head: STONE, body: `
       diffuseColor.rgb *= stoneTone(abs(facing.y) > 0.5 ? vPlace.xz : vec2(vPlace.x + vPlace.z, vPlace.y));` }),
-    water, building: plain(), landmark: plain(),
+    water, building, kit,
   };
 }
 

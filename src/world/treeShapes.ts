@@ -6,14 +6,23 @@ export const TREE_HEIGHT = 12;
 interface Shape {
   /** Chỗ thân tách cành, bán kính tán, nửa bề dày tán, tâm tán (m, với cây cao 12 m). */
   fork: number; radius: number; thick: number; middle: number;
-  limbs: number; /** Hai ô khóm lá trong ảnh leaf_c. */ cells: [number, number]; /** Cỡ mảnh lá. */ card: number;
+  /** Thân cong và tán lệch sang một bên chừng này (m); khóm lá to nhỏ so với bình thường. */ lean: number; clump: number;
+  /** Hai ô khóm lá trong ảnh leaf_c. */ cells: [number, number]; /** Cỡ mảnh lá. */ card: number;
 }
-/** 0: sấu, xà cừ già ven hồ, tán rộng. 1: phượng, muồng, tán dẹt xòe. 2: cây phố, tán bầu dục gọn. */
+/** Sáu dáng. Dáng nào cũng cùng số cành, số khóm, số mảnh lá, nhờ vậy cả sáu vẽ chung một lượt (xem foliage.ts). */
 export const SHAPES: readonly Shape[] = [
-  { fork: 3.9, radius: 5.4, thick: 3.3, middle: 8.4, limbs: 6, cells: [0, 1], card: 1.75 },
-  { fork: 4.1, radius: 5.8, thick: 2.2, middle: 8.9, limbs: 6, cells: [2, 3], card: 1.9 },
-  { fork: 4.4, radius: 3.6, thick: 3.7, middle: 8.2, limbs: 5, cells: [0, 1], card: 1.6 },
+  // Tán rộng: sấu, xà cừ già ven hồ.
+  { fork: 4.0, radius: 5.2, thick: 3.1, middle: 8.0, lean: 0.5, clump: 1, cells: [0, 1], card: 2.25 },
+  { fork: 3.5, radius: 4.7, thick: 3.7, middle: 7.7, lean: 1.3, clump: 1.08, cells: [3, 0], card: 2.1 },
+  // Tán dẹt xòe: phượng, muồng.
+  { fork: 4.5, radius: 5.7, thick: 2.0, middle: 8.8, lean: 0.8, clump: 0.95, cells: [2, 2], card: 2.4 },
+  { fork: 4.7, radius: 5.0, thick: 2.5, middle: 8.9, lean: 1.5, clump: 0.88, cells: [2, 0], card: 2.2 },
+  // Cây phố: bầu dục gọn, và dáng cao thưa.
+  { fork: 4.0, radius: 3.5, thick: 3.7, middle: 7.8, lean: 0.3, clump: 1.1, cells: [3, 1], card: 1.95 },
+  { fork: 4.8, radius: 3.9, thick: 3.3, middle: 8.3, lean: 0.9, clump: 0.98, cells: [1, 3], card: 2.0 },
 ];
+/** Loại cây trong dress.json (0 tán rộng, 1 tán dẹt, 2 cây phố) thành một trong hai dáng của loại đó. */
+export const shapeOf = (kind: number, luck: number): number => kind * 2 + (luck < 0.5 ? 0 : 1);
 
 export function seeded(seed: number): () => number {
   let s = seed;
@@ -61,47 +70,85 @@ class Builder {
 }
 
 export interface TreeModel { wood: THREE.BufferGeometry; leaf: THREE.BufferGeometry }
+const LIMBS = 5, TOPS = 8;
 
 /** Hai mức chi tiết của cùng một cây: cùng khung cành, cùng khóm lá, mức vừa ít mảnh lá hơn nhưng to hơn nên dáng không đổi. `shade` là lá chỉ để đổ bóng. */
 export function buildTree(shape: Shape, seed: number): { near: TreeModel; mid: TreeModel; shade: THREE.BufferGeometry } {
   const random = seeded(seed), spread = (r: number) => (random() - 0.5) * 2 * r;
   const wood = [new Builder(), new Builder()] as const, leaf = [new Builder(), new Builder(), new Builder()] as const;
-  const base = 0.026 * TREE_HEIGHT, fork = new THREE.Vector3(spread(0.35), shape.fork, spread(0.35)), bend = new THREE.Vector3(spread(0.3), shape.fork * 0.5, spread(0.3));
-  const trunk = [new THREE.Vector3(0, -0.3, 0), new THREE.Vector3(0, 0.12, 0), new THREE.Vector3(bend.x * 0.3, 0.7, bend.z * 0.3), bend, fork];
-  wood[0].tube(trunk, [base * 2.1, base * 1.55, base * 1.08, base * 0.95, base * 0.92], 16); wood[1].tube(trunk, [base * 1.7, base * 1.3, base, base * 0.95, base * 0.9], 5);
+  const base = 0.0205 * TREE_HEIGHT, way = random() * 6.28, tilt = (r: number) => new THREE.Vector3(Math.cos(way) * r, 0, Math.sin(way) * r);
+  const fork = tilt(shape.lean * 0.55).setY(shape.fork), bend = tilt(-shape.lean * 0.18).setY(shape.fork * 0.5);
+  const trunk = [new THREE.Vector3(0, -0.3, 0), new THREE.Vector3(0, 0.1, 0), bend.clone().multiplyScalar(0.3).setY(0.65), bend, fork];
+  // Gốc loe, thân thon dần tới chỗ tách cành.
+  wood[0].tube(trunk, [base * 2.0, base * 1.6, base * 1.12, base * 0.9, base * 0.74], 9); wood[1].tube([trunk[0]!, trunk[2]!, trunk[4]!], [base * 1.7, base * 1.1, base * 0.74], 5);
 
-  const blobs: { at: THREE.Vector3; r: number }[] = [], middle = new THREE.Vector3(fork.x, shape.middle, fork.z), turn = random() * 6;
-  const curve = (a: THREE.Vector3, b: THREE.Vector3, sag: number, n: number) => Array.from({ length: n + 1 }, (_, i) => { const t = i / n; return new THREE.Vector3().lerpVectors(a, b, t).add(new THREE.Vector3(spread(0.14), Math.sin(t * Math.PI) * sag + spread(0.1), spread(0.14)).multiplyScalar(i && i < n ? 1 : 0)); });
-  for (let i = 0; i < shape.limbs; i += 1) {
-    const a = turn + i / shape.limbs * Math.PI * 2 + spread(0.35), out = shape.radius * (0.52 + random() * 0.2);
-    const end = new THREE.Vector3(fork.x + Math.cos(a) * out, shape.middle + spread(shape.thick * 0.35), fork.z + Math.sin(a) * out), limb = curve(fork, end, -0.55, 4), r = base * (0.36 + random() * 0.12);
-    wood[0].tube(limb, limb.map((_, k) => r * (1 - k * 0.215)), 6); wood[1].tube([limb[0]!, limb[2]!, limb[4]!], [r, r * 0.6, r * 0.14], 3);
-    // Đầu cành nằm trong khóm lá, không thò ra như cành cụt.
-    blobs.push({ at: end.clone().add(new THREE.Vector3(0, -0.1, 0)), r: shape.radius * 0.25 });
-    for (let j = 0; j < 3; j += 1) {
-      const b = a + (j - 1) * 0.62 + spread(0.25), reach = shape.radius * (0.62 + random() * 0.24);
-      const tip = new THREE.Vector3(fork.x + Math.cos(b) * reach, shape.middle + (j === 1 ? 0.28 : -0.3) * shape.thick + spread(shape.thick * 0.42), fork.z + Math.sin(b) * reach), twig = curve(limb[2 + (j % 2)]!, tip, 0.2, 2);
-      wood[0].tube(twig, [r * 0.5, r * 0.3, r * 0.08], 4); wood[1].tube([twig[0]!, twig[2]!], [r * 0.45, r * 0.08], 3);
-      blobs.push({ at: tip, r: shape.radius * (0.27 + random() * 0.1) });
+  const blobs: { at: THREE.Vector3; r: number }[] = [], middle = tilt(shape.lean).setY(shape.middle), turn = random() * 6;
+  const curve = (a: THREE.Vector3, b: THREE.Vector3, sag: number, n: number) => Array.from({ length: n + 1 }, (_, i) => { const t = i / n; return new THREE.Vector3().lerpVectors(a, b, t).add(new THREE.Vector3(spread(0.16), Math.sin(t * Math.PI) * sag, spread(0.16)).multiplyScalar(i && i < n ? 1 : 0)); });
+  for (let i = 0; i < LIMBS; i += 1) {
+    const a = turn + i / LIMBS * Math.PI * 2 + spread(0.35), out = shape.radius * (0.40 + random() * 0.18);
+    // Cành vươn dốc lên rồi chui vào tán, đoạn trơ dưới tán ngắn.
+    const end = new THREE.Vector3(middle.x + Math.cos(a) * out, shape.middle + spread(shape.thick * 0.3), middle.z + Math.sin(a) * out), limb = curve(fork, end, -0.35, 3), r = base * (0.42 + random() * 0.12);
+    wood[0].tube(limb, limb.map((_, k) => r * (1 - k * 0.28)), 5); wood[1].tube([limb[0]!, limb[2]!], [r, r * 0.4], 3);
+    // Khóm lá ôm quanh thân cành từ chỗ vừa rời chạc trở ra.
+    blobs.push({ at: limb[1]!.clone().lerp(limb[2]!, 0.35).add(new THREE.Vector3(0, 0.1, 0)), r: shape.radius * 0.29 * shape.clump });
+    for (let j = 0; j < 2; j += 1) {
+      const b = a + (j - 0.5) * 0.95 + spread(0.3), reach = shape.radius * (0.66 + random() * 0.24);
+      const tip = new THREE.Vector3(middle.x + Math.cos(b) * reach, shape.middle + (j ? 0.22 : -0.42) * shape.thick + spread(shape.thick * 0.4), middle.z + Math.sin(b) * reach);
+      wood[0].tube([limb[2]!, tip], [r * 0.42, r * 0.06], 3);
+      blobs.push({ at: tip, r: shape.radius * (0.27 + random() * 0.13) * shape.clump });
     }
   }
   // Phần ngọn và lõi tán.
-  for (let i = 0; i < 7; i += 1) { const a = i * 2.4, q = i / 7 * shape.radius * 0.55; blobs.push({ at: new THREE.Vector3(fork.x + Math.cos(a) * q, shape.middle + shape.thick * (0.62 - i * 0.05), fork.z + Math.sin(a) * q), r: shape.radius * 0.34 }); }
-  wood[0].tube(curve(fork, blobs.at(-7)!.at, 0, 3), [base * 0.6, base * 0.42, base * 0.25, base * 0.08], 6);
+  for (let i = 0; i < TOPS; i += 1) { const a = i * 2.4 + turn, q = Math.sqrt(i / TOPS) * shape.radius * 0.62; blobs.push({ at: new THREE.Vector3(middle.x + Math.cos(a) * q, shape.middle + shape.thick * (0.66 - i * 0.075 + spread(0.12)), middle.z + Math.sin(a) * q), r: shape.radius * (0.28 + random() * 0.1) * shape.clump }); }
+  wood[0].tube([fork, blobs.at(-TOPS)!.at], [base * 0.55, base * 0.1], 4);
 
   const low = Math.min(...blobs.map(({ at, r }) => at.y - r)), high = Math.max(...blobs.map(({ at, r }) => at.y + r));
   const place = (into: Builder, per: number, grow: number) => {
-    for (const { at, r } of blobs) for (let k = 0; k < per; k += 1) {
+    for (const [b, { at, r }] of blobs.entries()) for (let k = 0; k < per; k += 1) {
       // Rải đều trên mặt khóm, hơi thiên về phía trên.
-      const y = 1 - (k + random()) / per * 1.75, a = k * 2.39996 + random(), flat = Math.sqrt(Math.max(1 - y * y, 0));
-      const way = new THREE.Vector3(Math.cos(a) * flat, y, Math.sin(a) * flat), center = way.clone().multiply(new THREE.Vector3(1, 0.72, 1)).multiplyScalar(r * (0.4 + 0.68 * random())).add(at);
+      const y = 1 - (k + random()) / per * 1.8, a = k * 2.39996 + random(), flat = Math.sqrt(Math.max(1 - y * y, 0));
+      const way = new THREE.Vector3(Math.cos(a) * flat, y, Math.sin(a) * flat), center = way.clone().multiply(new THREE.Vector3(1, 0.74, 1)).multiplyScalar(r * (0.45 + 0.55 * random())).add(at);
       const outward = center.clone().sub(middle).multiply(new THREE.Vector3(1 / shape.radius, 1.1 / shape.thick, 1 / shape.radius)), depth = Math.min(outward.length(), 1);
-      const normal = outward.normalize().multiplyScalar(0.62).add(way.clone().multiplyScalar(0.5)); normal.y += 0.25; normal.normalize();
-      const facing = way.clone().add(new THREE.Vector3(spread(0.7), spread(0.7), spread(0.7))).normalize(), rise = (center.y - low) / (high - low);
-      into.card(center, facing, normal, shape.card * grow * (0.8 + 0.4 * random()), random() * 6.28, shape.cells[k % 2]!, (0.34 + 0.4 * depth ** 1.5 + 0.34 * rise) * (0.9 + 0.2 * random()));
+      // Mỗi khóm tự có mặt sáng mặt tối, nên tán nhìn ra từng cụm lá chứ không phẳng một mảng.
+      const normal = outward.normalize().multiplyScalar(0.42).add(way.clone().multiplyScalar(0.75)); normal.y += 0.12; normal.normalize();
+      const facing = way.clone().add(new THREE.Vector3(spread(0.6), spread(0.6), spread(0.6))).normalize(), rise = (center.y - low) / (high - low);
+      into.card(center, facing, normal, shape.card * grow * (0.8 + 0.4 * random()), random() * 6.28, shape.cells[(k + b) % 2]!, (0.30 + 0.42 * depth ** 1.5 + 0.30 * rise) * (0.78 + 0.22 * (way.y * 0.5 + 0.5)) * 1.16);
     }
   };
-  place(leaf[0], 30, 1); place(leaf[1], 9, 1.65); place(leaf[2], 3, 2.5);
+  place(leaf[0], 15, 1); place(leaf[1], 6, 1.5); place(leaf[2], 2, 2.3);
   const done = (k: 0 | 1) => ({ wood: wood[k].build(), leaf: leaf[k].build() });
   return { near: done(0), mid: done(1), shade: leaf[2].build() };
 }
+
+/**
+ * Nhiều dáng cùng số đỉnh, cùng bảng nối đỉnh, xếp vào một ảnh dữ liệu: mỗi dáng một hàng, mỗi đỉnh hai điểm ảnh (vị trí + độ sáng, pháp tuyến + uv).
+ * Shader tra theo số thứ tự đỉnh và thuộc tính `shape` của từng cây, nhờ vậy sáu dáng chỉ tốn một lượt vẽ.
+ */
+export function packShapes(list: readonly THREE.BufferGeometry[]): { texture: THREE.DataTexture; geometry: THREE.BufferGeometry } {
+  const first = list[0]!, count = first.getAttribute("position").count, wide = 2048, rows = Math.ceil(count * 2 / wide), data = new Float32Array(wide * rows * list.length * 4);
+  list.forEach((geometry, s) => {
+    const p = geometry.getAttribute("position"), n = geometry.getAttribute("normal"), t = geometry.getAttribute("uv"), c = geometry.getAttribute("color");
+    if (p.count !== count) throw new Error("Các dáng cây phải cùng số đỉnh");
+    for (let i = 0; i < count; i += 1) {
+      const size = Math.abs(n.getX(i)) + Math.abs(n.getY(i)) + Math.abs(n.getZ(i)); let u = n.getX(i) / size, v = n.getZ(i) / size;
+      if (n.getY(i) < 0) [u, v] = [(1 - Math.abs(v)) * (u < 0 ? -1 : 1), (1 - Math.abs(u)) * (v < 0 ? -1 : 1)];
+      data.set([p.getX(i), p.getY(i), p.getZ(i), c.getX(i), u, v, t.getX(i), t.getY(i)], (s * rows * wide + i * 2) * 4);
+    }
+  });
+  const texture = new THREE.DataTexture(data, wide, rows * list.length, THREE.RGBAFormat, THREE.FloatType); texture.needsUpdate = true;
+  return { texture, geometry: first };
+}
+/** Đoạn shader thay position, normal, uv, color bằng dữ liệu tra trong ảnh của packShapes. */
+export const unpackShapes = (vertexShader: string, rows: number): string => vertexShader.replace("void main() {", `
+  attribute float shape; uniform sampler2D shapes; vec3 shapePosition, shapeNormal, shapeColor; vec2 shapeUv;
+  void unpackShape() {
+    int at = gl_VertexID * 2; ivec2 cell = ivec2(at % 2048, int(shape + 0.5) * ${rows} + at / 2048);
+    vec4 a = texelFetch(shapes, cell, 0), b = texelFetch(shapes, cell + ivec2(1, 0), 0);
+    shapePosition = a.xyz; shapeColor = vec3(a.w); shapeUv = b.zw;
+    vec3 n = vec3(b.x, 1.0 - abs(b.x) - abs(b.y), b.y); if (n.y < 0.0) n.xz = (1.0 - abs(n.zx)) * vec2(n.x < 0.0 ? -1.0 : 1.0, n.z < 0.0 ? -1.0 : 1.0); shapeNormal = normalize(n);
+  }
+  #define position shapePosition
+  #define normal shapeNormal
+  #define uv shapeUv
+  #define color shapeColor
+  void main() { unpackShape();`);

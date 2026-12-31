@@ -4,16 +4,18 @@
 //   node scripts/race-test.mjs luat          đi tắt, đi ngược, lùi qua vạch, nhấn R, đâm rào bằng phím thật (khoảng 1 phút)
 //   node scripts/race-test.mjs doixe         đo cú khựng khi đổi xe lần đầu và khi vào đua (khoảng 25 giây)
 //   node scripts/race-test.mjs ai [mã xe] [tron]   đua với 5 xe AI từ menu tới bảng kết quả, HUD, minimap, đua lại, về menu; chụp ảnh (khoảng 1 phút)
-//   node scripts/race-test.mjs vaxe          giữ ga húc đuôi xe trước bằng phím thật: có tia lửa, không dính, không bay (khoảng 25 giây)
+//   node scripts/race-test.mjs vaxe [xe] [hạt] [số lần]   giữ ga húc đuôi xe trước, 10 lần cùng một cách xếp xe: có lực, tia lửa, không dính, không bay (khoảng 1,5 phút)
 //   node scripts/race-test.mjs ramai         10 cuộc đua AI liên tiếp trong cùng một tab, đo RAM (khoảng 1,5 phút)
+//   node scripts/race-test.mjs do            nút Đo hiệu năng trong Cài đặt, chạy trọn 60 giây; dừng giữa chừng bằng Esc (khoảng 1,6 phút)
 //   node scripts/race-test.mjs ram           vào ra menu và chạy lại 20 lần, đo RAM (khoảng 1 phút)
 import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { preview } from "vite";
 import { openChrome } from "./browser.mjs";
+import { bumpProbe, judgeBump, PLAN } from "./bump-check.mjs";
 
 const OUT = "artifacts/gd3", part = process.argv[2] ?? "menu", car = process.argv[3] ?? "sport";
-const PORT = { menu: 5201, dua: 5202, luat: 5203, ram: 5204, doixe: 5205, ai: 5206, ramai: 5207, vaxe: 5208 }[part], URL = `http://localhost:${PORT}/`;
+const PORT = { menu: 5201, dua: 5202, luat: 5203, ram: 5204, doixe: 5205, ai: 5206, ramai: 5207, vaxe: 5208, do: 5209 }[part], URL = `http://localhost:${PORT}/`;
 const problems = [], report = { checks: {} };
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 const check = (name, ok, detail = "") => { report.checks[name] = `${ok ? "đạt" : "HỎNG"} ${detail}`.trim(); if (!ok) problems.push(`${name}: ${detail}`); };
@@ -206,23 +208,24 @@ async function rivals() {
   await press("Escape", "ArrowUp", "Enter"); await wait(300); s = await race(); check("Về menu, hết cuộc đua", s.screen === "main" && s.race === null); await shot(`ai-ve-menu-${car}`);
 }
 
+/** Mười lần cùng một cách xếp xe, tải lại trang ở giữa. Vật lý chạy đúng số bước cố định mỗi khung nên không phụ thuộc tốc độ máy. */
 async function bump() {
-  await page.evaluate(() => window.__race.choose("easy", false)); await press("ArrowDown", "ArrowDown", "Enter", "Enter"); await running();
-  // Theo dõi trong trang để không bỏ lỡ khoảnh khắc va.
-  const watching = page.evaluate(() => new Promise((done) => {
-    const out = { hits: 0, sparks: 0, high: -9, touching: 0, longest: 0, before: 0, after: 999 }, began = performance.now(), floor = window.__drive.state().position[1]; let since = 0;
-    const timer = setInterval(() => {
-      const d = window.__drive.state(), { cars } = window.__race.state().race, me = cars.find((c) => c.you), near = Math.min(...cars.filter((c) => !c.you).map((c) => Math.hypot(c.x - me.x, c.z - me.z)));
-      if (d.hits > out.hits) { if (!out.hits) window.__hitAt = performance.now(); out.hits = d.hits; }
-      if (!out.hits) out.before = Math.max(out.before, d.kmh); else out.after = Math.min(out.after, d.kmh);
-      out.sparks = Math.max(out.sparks, d.particles); out.high = Math.max(out.high, ...cars.map((c) => c.y - floor));
-      if (near < 4.75) { since ||= performance.now(); out.longest = Math.max(out.longest, (performance.now() - since) / 1000); } else since = 0;
-      if (performance.now() - began > 12000) { clearInterval(timer); done(out); }
-    }, 8);
-  }));
-  await page.keyboard.down("KeyW"); await page.waitForFunction(() => window.__hitAt, { timeout: 11000, polling: "raf" }).catch(() => undefined); await shot("ai-va-xe"); await wait(2500); await page.keyboard.up("KeyW"); await shot("ai-sau-va");
-  const r = await watching; report.bump = r;
-  check("Húc xe trước: có va chạm, tia lửa, mất tốc độ", r.hits > 0 && r.sparks > 3 && r.after < r.before, JSON.stringify(r)); check("Không bay, không dính nhau", r.high < 0.6 && r.longest < 5, `cao ${r.high.toFixed(2)} m, sát nhau lâu nhất ${r.longest.toFixed(1)} giây`);
+  const seed = Number(process.argv[4] ?? 5), rounds = Number(process.argv[5] ?? 10); report.runs = [];
+  for (let i = 0; i < rounds; i += 1) {
+    if (i === Math.ceil(rounds / 2)) await open(); // nửa sau chạy trên trang mới tải
+    else if (i) { await press("Escape", "ArrowUp", "Enter"); await wait(300); }
+    await page.evaluate((probe, plan, n) => {
+      const key = (type, code) => window.dispatchEvent(new KeyboardEvent(type, { code })), { out, step } = new Function(`return (${probe})`)()(plan, (go, stop) => { key(go ? "keydown" : "keyup", "KeyW"); key(stop ? "keydown" : "keyup", "KeyS"); });
+      const { __race: r } = window; r.seed = n; r.lockstep = true; r.speed = 3; window.__bump = out; out.sparks = 0; r.onStep = (race) => { step(race); out.sparks = Math.max(out.sparks, window.__drive.state().particles); };
+      r.choose("easy", false);
+    }, bumpProbe.toString(), PLAN, seed);
+    await press("ArrowDown", "ArrowDown", "Enter", "Enter"); await page.keyboard.down("KeyW");
+    if (i === 0) { await page.waitForFunction(() => window.__bump.first !== null, { timeout: 15000, polling: "raf" }); await shot("ai-va-xe"); }
+    await page.waitForFunction(() => window.__bump.done, { timeout: 40000 }); await page.keyboard.up("KeyW");
+    const out = await page.evaluate(() => window.__bump), wrong = judgeBump(out); if (out.sparks <= 3) wrong.push("không có tia lửa");
+    report.runs.push(Object.fromEntries(Object.entries(out).map(([k, v]) => [k, typeof v === "number" ? +v.toFixed(2) : v]))); check(`Lần ${i + 1}`, wrong.length === 0, wrong.join(", "));
+  }
+  check("Mọi lần ra cùng một kết quả", new Set(report.runs.map((r) => r.hash)).size === 1, `${new Set(report.runs.map((r) => r.hash)).size} kết quả khác nhau`);
 }
 
 async function rivalMemory() {
@@ -258,6 +261,27 @@ async function swaps() {
   check("Đổi xe và vào đua không khựng (dưới 34 ms)", Math.max(...worst) < 34, `${worst.join(", ")} ms`);
 }
 
+/** Nút Đo hiệu năng: Esc dừng được, đo trọn 60 giây ra bảng, cài đặt không đổi, khung cố tình làm khựng phải bị tính là do game. */
+async function benchmark() {
+  const click = (text) => page.evaluate((t) => [...document.querySelectorAll(".menu button")].find((el) => el.offsetParent && el.textContent.startsWith(t)).click(), text);
+  const saved = () => page.evaluate(() => localStorage.getItem("hanoi-racing.settings.1"));
+  await click("Cài đặt"); await wait(200); await shot("cai-dat-do"); const before = await saved();
+  await click("Đo hiệu năng"); await running(); await wait(1500); let s = await race();
+  check("Bấm Đo thì vào đua 6 xe", s.mode === "race" && s.race?.cars.length === 6, `${s.mode}, ${s.race?.cars.length} xe`);
+  await press("Escape"); s = await race(); check("Esc dừng đo, về menu", s.screen === "main" && s.mode === "menu" && !s.race, `${s.screen}, ${s.mode}`);
+  await click("Cài đặt"); await wait(200); await click("Đo hiệu năng"); await running(); await wait(20000); await shot("dang-do");
+  // Ba lần, mỗi lần bắt vòng lặp game làm thêm 60 ms việc: phải bị tính là do game.
+  await page.evaluate(() => { const { state } = window.__drive, { frames } = window.__drive, time = frames.time.bind(frames); let left = 3, next = 0; void state;
+    frames.time = (part, work) => { time(part, work); if (part === "render" && left && performance.now() > next) { const until = performance.now() + 60; while (performance.now() < until); left -= 1; next = performance.now() + 2000; } if (!left) delete frames.time; }; });
+  await page.waitForFunction(() => window.__race.state().screen === "bench", { timeout: 70000 }); await wait(300); await shot("ket-qua-do");
+  report.table = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll("section[data-screen=bench] tr")].map((r) => [r.children[0].textContent, r.children[1].textContent])));
+  report.note = await page.$eval("section[data-screen=bench] .note", (el) => el.textContent);
+  const blamed = Number(/: (\d+) do game/.exec(report.table["Khung khựng"] ?? "")?.[1] ?? 0), seconds = Number(/(\d+) giây/.exec(report.table["Mức đồ họa"] ?? "")?.[1] ?? 0);
+  check("Đo đủ 60 giây", Math.abs(seconds - 60) <= 1, `${seconds} giây`); check("Ba khung cố tình làm khựng bị tính là do game", blamed >= 3, report.table["Khung khựng"]);
+  check("Đo được GPU", / ms$/.test(report.table["Mỗi khung"]), report.table["Mỗi khung"]); check("Cài đặt đã lưu không đổi", before === await saved(), String(before));
+  await press("Escape"); check("Esc từ kết quả về Cài đặt", (await race()).screen === "settings"); await press("Escape"); check("Esc nữa về menu chính", (await race()).screen === "main");
+}
+
 mkdirSync(OUT, { recursive: true });
 try {
   server = await preview({ preview: { port: PORT, strictPort: true }, logLevel: "warn" });
@@ -267,7 +291,7 @@ try {
   page.on("requestfailed", (r) => problems.push(`requestfailed: ${r.url()}`));
   await open();
   report.gpu = (await page.evaluate(() => window.__smoke.gpu)).vendor;
-  await { menu: menus, dua: laps, luat: rules, ram: memory, doixe: swaps, ai: rivals, ramai: rivalMemory, vaxe: bump }[part]();
+  await { menu: menus, dua: laps, luat: rules, ram: memory, doixe: swaps, ai: rivals, ramai: rivalMemory, vaxe: bump, do: benchmark }[part]();
 } catch (error) { problems.push(`dừng giữa chừng: ${error.message}`); await page?.screenshot({ path: `${OUT}/loi.png` }).catch(() => undefined); } finally {
   report.problems = [...new Set(problems)];
   writeFileSync(`${OUT}/${part}${part === "dua" || part === "ai" ? `-${car}` : ""}.json`, JSON.stringify(report, null, 1));

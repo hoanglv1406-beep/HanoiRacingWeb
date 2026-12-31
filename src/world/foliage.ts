@@ -6,8 +6,9 @@ import { SUN } from "../view/sky";
 import type { DressFile } from "./dress";
 import { MIRRORED } from "./lake";
 import type { Manifest } from "./mapData";
+import { TURF } from "./surfaces";
 import { lakeLamp, stoneBench, streetLamp } from "./streetProps";
-import { buildTree, SHAPES, TREE_HEIGHT, type TreeModel } from "./treeShapes";
+import { buildTree, packShapes, SHAPES, shapeOf, TREE_HEIGHT, type TreeModel, unpackShapes } from "./treeShapes";
 
 /** Chỉ dựng lại danh sách khi camera đã đi chừng này mét. */
 const REFRESH = 2.5;
@@ -15,14 +16,14 @@ const LAMP_RANGE = 320, BENCH_RANGE = 130, FLOWER_RANGE_FACTOR = 1.5;
 /** Khung ảnh phẳng của cây mẫu: rộng và cao (m). */
 const FRAME = 13.6, FRAME_PIXELS = 512;
 /** Khóm cỏ cách nhau (m). */
-const GRASS_STEP = 0.36;
+const GRASS_STEP = 0.29;
 /** Nền chỉ tải trong bán kính này quanh xe: xa hơn thì cây cũng ẩn, không để lơ lửng. */
-const REACH = 700, GRASS_HALF = 92;
+const REACH = 700, GRASS_HALF = 100;
 /** Lá không bóng: bỏ phần phản chiếu, nếu không mép tán ngả xám theo màu trời. */
 const MATTE = "#include <lights_physical_fragment>\nmaterial.specularColor = material.specularColorBlended = vec3(0.0); material.specularF90 = 0.0;";
 
 /** Ảnh vỏ cây có độ sáng trung bình 0,5 nên màu nhân vào phải gấp đôi màu thật. */
-const BARK = new THREE.Color(0.92, 0.82, 0.68);
+const BARK = new THREE.Color(0.50, 0.43, 0.34);
 
 type Texture = "leaf_c" | "bark_c" | "bark_n" | "small_c";
 export type FoliageTextures = Record<Texture | "lawn", THREE.Texture>;
@@ -36,7 +37,7 @@ export async function loadFoliageTextures(loader: KTX2Loader, base: string): Pro
 }
 
 /** Tập các vật giống nhau, mỗi lần làm mới chọn ra những vật ở gần. */
-interface Pool { matrices: Float32Array; tints: Float32Array | null; x: Float32Array; z: Float32Array; count: number; /** Mức nào vẽ ở khoảng cách nào. */ levels: { from: number; to: number; /** Đổ bóng: phải có cả khi cây ở sau lưng. */ around?: boolean; meshes: THREE.InstancedMesh[] }[] }
+interface Pool { matrices: Float32Array; tints: Float32Array | null; /** Dáng của từng cây. */ shapes: Float32Array | null; x: Float32Array; z: Float32Array; count: number; /** Mức nào vẽ ở khoảng cách nào. */ levels: { from: number; to: number; /** Đổ bóng: phải có cả khi cây ở sau lưng. */ around?: boolean; meshes: THREE.InstancedMesh[] }[] }
 
 const instanced = (geometry: THREE.BufferGeometry, material: THREE.Material, size: number, tinted: boolean): THREE.InstancedMesh => {
   const mesh = new THREE.InstancedMesh(geometry, material, size);
@@ -49,7 +50,7 @@ const instanced = (geometry: THREE.BufferGeometry, material: THREE.Material, siz
 export class Foliage {
   readonly group = new THREE.Group();
   private readonly pools: Pool[] = [];
-  private readonly trees: Pool[] = [];
+  private readonly trees: Pool;
   private readonly flowers: Pool;
   private readonly time = { value: 0 };
   private far = 90;
@@ -62,28 +63,27 @@ export class Foliage {
   private readonly last = new THREE.Vector3(1e9, 0, 0);
   private readonly look = new THREE.Vector3();
 
-  constructor(file: DressFile, textures: FoliageTextures, manifest: Manifest, renderer: THREE.WebGLRenderer) {
+  constructor(file: DressFile, textures: FoliageTextures, manifest: Manifest, renderer: THREE.WebGLRenderer, macro: THREE.Texture) {
     const all = Object.values(file.tiles), trees = all.flatMap((tile) => tile.trees ?? []);
     const { leaf, wood } = this.treeMaterials(textures), up = new THREE.Vector3(0, 1, 0), axis = new THREE.Vector3(), lean = new THREE.Quaternion(), yaw = new THREE.Quaternion(), matrix = new THREE.Matrix4(), at = new THREE.Vector3(), scale = new THREE.Vector3();
     const models = SHAPES.map((shape, i) => buildTree(shape, 40 + i * 7));
-    const tintOf = (seed: number): [number, number, number] => { const a = Math.sin(seed * 12.9898) * 43758.5453 % 1, b = Math.sin(seed * 78.233) * 12543.123 % 1; return [1 + a * 0.09, 1 + b * 0.07, 1 + a * 0.05]; };
-    const flat: { matrices: number[]; cells: number[]; tints: number[] } = { matrices: [], cells: [], tints: [] };
-    SHAPES.forEach((_, kind) => {
-      const mine = trees.filter((tree) => tree[6] === kind), pool = this.pool(mine.length, true);
-      mine.forEach(([x, y, z, height, heading, tilt], i) => {
-        const h = heading! * Math.PI / 180, s = height! / 100 / TREE_HEIGHT, wide = s * (1 + 0.12 * Math.sin(i * 5.1));
-        lean.setFromAxisAngle(axis.set(-Math.cos(h), 0, -Math.sin(h)), tilt! * Math.PI / 180); yaw.setFromAxisAngle(up, i * 2.4);
-        at.set(x! / 100, y! / 100, z! / 100); matrix.compose(at, lean.multiply(yaw), scale.set(wide, s, wide)); this.put(pool, i, matrix, tintOf(i * 3 + kind));
-        flat.matrices.push(...matrix.compose(at, yaw.identity(), scale.set(wide, s, wide)).elements); flat.cells.push(kind); flat.tints.push(...tintOf(i * 3 + kind));
-      });
-      for (const [level, model] of ([models[kind]!.near, models[kind]!.mid] as TreeModel[]).entries()) {
-        // Ở mức gần có thể có vài chục cây, mức vừa vài trăm; bóng đổ luôn dùng lưới vừa.
-        const size = Math.min(mine.length, level ? 500 : 90), meshes = [instanced(model.leaf, leaf, size, true), instanced(model.wood, wood, size, false)];
-        pool.levels.push({ from: 0, to: 0, meshes });
-        if (level) { const casters = [instanced(models[kind]!.shade, this.hidden, size, false), instanced(model.wood, this.hidden, size, false)]; castInstanced(casters[0]!, { map: textures.leaf_c, alphaTest: 0.42, side: THREE.DoubleSide }); castInstanced(casters[1]!); pool.levels.push({ from: 0, to: 0, around: true, meshes: casters }); }
-      }
-      this.trees.push(pool);
+    const luck = (seed: number, k: number): number => { const v = Math.sin(seed * 12.9898 + k * 78.233) * 43758.5453; return v - Math.floor(v); };
+    // Sắc lá từng cây: đậm nhạt, và ngả vàng hoặc ngả lam.
+    const tintOf = (seed: number): [number, number, number] => { const bright = 0.74 + 0.34 * luck(seed, 1), warm = luck(seed, 2) - 0.42; return [bright * (1.0 + 0.2 * warm), bright * 0.95, bright * (1.22 - 0.3 * warm)]; };
+    const flat: { matrices: number[]; cells: number[]; tints: number[] } = { matrices: [], cells: [], tints: [] }, pool = this.trees = this.pool(trees.length, true);
+    trees.forEach(([x, y, z, height, heading, tilt, kind], i) => {
+      const h = heading! * Math.PI / 180, s = height! / 100 / TREE_HEIGHT * (0.90 + 0.2 * luck(i, 3)), wide = s * (0.88 + 0.28 * luck(i, 4)), shape = shapeOf(kind!, luck(i, 5)), tint = tintOf(i);
+      lean.setFromAxisAngle(axis.set(-Math.cos(h), 0, -Math.sin(h)), tilt! * Math.PI / 180); yaw.setFromAxisAngle(up, luck(i, 6) * 6.2832);
+      at.set(x! / 100, y! / 100, z! / 100); matrix.compose(at, lean.multiply(yaw), scale.set(wide, s, wide)); this.put(pool, i, matrix, tint); pool.shapes![i] = shape;
+      flat.matrices.push(...matrix.compose(at, yaw.identity(), scale.set(wide, s, wide)).elements); flat.cells.push(shape); flat.tints.push(...tint);
     });
+    // Mức gần có thể có vài chục cây, mức vừa vài trăm; bóng đổ luôn dùng lưới vừa. Cả sáu dáng chung một lượt vẽ.
+    const woods = (["near", "mid"] as const).map((level) => packShapes(models.map((model) => model[level].wood))), leaves = (["near", "mid"] as const).map((level) => packShapes(models.map((model) => model[level].leaf))), shades = packShapes(models.map(({ shade }) => shade));
+    const draw = ({ texture, geometry }: ReturnType<typeof packShapes>, material: THREE.Material, size: number, tinted: boolean) => { const mesh = instanced(geometry.clone(), this.shaped(material, texture), size, tinted); mesh.geometry.setAttribute("shape", new THREE.InstancedBufferAttribute(new Float32Array(size), 1).setUsage(THREE.DynamicDrawUsage)); return mesh; };
+    for (const level of [0, 1] as const) pool.levels.push({ from: 0, to: 0, meshes: [draw(leaves[level]!, leaf, level ? 900 : 200, true), draw(woods[level]!, wood, level ? 900 : 200, false)] });
+    const casters = [draw(shades, this.hidden, 900, false), draw(woods[1]!, this.hidden, 900, false)];
+    casters.forEach((mesh, i) => { castInstanced(mesh, i ? {} : { map: textures.leaf_c, alphaTest: 0.42, side: THREE.DoubleSide }); mesh.customDepthMaterial = this.shaped(mesh.customDepthMaterial!, i ? woods[1]!.texture : shades.texture); });
+    pool.levels.push({ from: 0, to: 0, around: true, meshes: casters });
     this.group.add(this.impostors(models.map(({ near }) => near), textures, flat, renderer));
 
     // ---- cột đèn, ghế đá
@@ -105,15 +105,23 @@ export class Foliage {
       this.put(this.flowers, i, matrix); this.flowers.matrices[i * 16 + 3] = kind!; // ô trống trong ma trận chở loại hoa
     });
     this.flowers.levels.push({ from: 0, to: 60, meshes: [instanced(crossed(), small, 6000, false)] }); this.pools.push(this.flowers);
-    for (const pool of [...this.trees, ...this.pools]) for (const { meshes } of pool.levels) this.group.add(...meshes);
+    for (const pool of [this.trees, ...this.pools]) for (const { meshes } of pool.levels) this.group.add(...meshes);
 
-    this.grass = this.lawn(file, textures, manifest); this.group.add(this.grass);
+    this.grass = this.lawn(file, textures, macro, manifest); this.group.add(this.grass);
   }
 
   private readonly hidden = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
 
-  private pool(count: number, tinted: boolean): Pool { return { matrices: new Float32Array(count * 16), tints: tinted ? new Float32Array(count * 3) : null, x: new Float32Array(count), z: new Float32Array(count), count, levels: [] }; }
+  private pool(count: number, tinted: boolean): Pool { return { matrices: new Float32Array(count * 16), tints: tinted ? new Float32Array(count * 3) : null, shapes: tinted ? new Float32Array(count) : null, x: new Float32Array(count), z: new Float32Array(count), count, levels: [] }; }
   private put(pool: Pool, i: number, matrix: THREE.Matrix4, tint?: [number, number, number]): void { matrix.toArray(pool.matrices, i * 16); pool.x[i] = matrix.elements[12]!; pool.z[i] = matrix.elements[14]!; if (tint) pool.tints!.set(tint, i * 3); }
+
+  /** Bản sao của vật liệu, lấy hình cây từ ảnh dữ liệu của packShapes. */
+  private shaped<T extends THREE.Material>(material: T, texture: THREE.DataTexture): T {
+    const own = material.clone() as T, rows = texture.image.height / SHAPES.length, before = material.onBeforeCompile;
+    own.onBeforeCompile = (shader, renderer) => { before.call(own, shader, renderer); shader.uniforms.shapes = { value: texture }; shader.vertexShader = unpackShapes(shader.vertexShader, rows); };
+    const key = material.customProgramCacheKey(); own.customProgramCacheKey = () => `${key} ${rows} dáng`;
+    return own;
+  }
 
   private treeMaterials(t: FoliageTextures): { leaf: THREE.Material; wood: THREE.Material } {
     const leaf = new THREE.MeshStandardMaterial({ map: t.leaf_c, vertexColors: true, side: THREE.DoubleSide, alphaTest: 0.42, alphaToCoverage: true, roughness: 0.72, envMapIntensity: 1.15 });
@@ -130,10 +138,10 @@ export class Foliage {
           vec2 texels = vMapUv * vec2(textureSize(map, 0)); float shrink = max(0.0, 0.5 * log2(max(dot(dFdx(texels), dFdx(texels)), dot(dFdy(texels), dFdy(texels)))));
           diffuseColor.a = min(diffuseColor.a * (1.0 + shrink * 0.13), 1.0);
           // Mảnh lá nằm nghiêng gần song song tia nhìn thì ẩn, khỏi lộ ra là tấm phẳng.
-          diffuseColor.a *= smoothstep(0.12, 0.34, abs(dot(normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))), normalize(vViewPosition))));`)
+          diffuseColor.a *= smoothstep(0.22, 0.50, abs(dot(normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))), normalize(vViewPosition))));`)
         .replace("#include <lights_physical_fragment>", MATTE)
         // Mảnh lá hai mặt nhận sáng như nhau, và nắng xuyên qua lá nên phía khuất không tối đen.
-        .replace("#include <normal_fragment_begin>", "vec3 normal = normalize(normalize(vNormal) + 0.45 * normalize((viewMatrix * vec4(sunWay, 0.0)).xyz)); vec3 nonPerturbedNormal = normal;");
+        .replace("#include <normal_fragment_begin>", "vec3 normal = normalize(normalize(vNormal) + 0.30 * normalize((viewMatrix * vec4(sunWay, 0.0)).xyz)); vec3 nonPerturbedNormal = normal;");
     };
     leaf.customProgramCacheKey = () => "lá cây";
     const wood = new THREE.MeshStandardMaterial({ map: t.bark_c, normalMap: t.bark_n, vertexColors: true, roughness: 0.95, color: BARK });
@@ -143,16 +151,17 @@ export class Foliage {
     return { leaf, wood };
   }
 
-  /** Chụp ba cây mẫu vào một ảnh, rồi đặt mọi cây trên map thành tấm phẳng xoay theo camera. GPU tự giấu tấm ở gần, CPU không phải làm gì. */
+  /** Chụp các cây mẫu vào một ảnh, rồi đặt mọi cây trên map thành tấm phẳng xoay theo camera. GPU tự giấu tấm ở gần, CPU không phải làm gì. */
   private impostors(models: TreeModel[], t: FoliageTextures, flat: { matrices: number[]; cells: number[]; tints: number[] }, renderer: THREE.WebGLRenderer): THREE.Mesh {
-    const target = new THREE.WebGLRenderTarget(FRAME_PIXELS * 3, FRAME_PIXELS, { type: THREE.HalfFloatType, samples: 4, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: 4 });
-    const scene = new THREE.Scene(), camera = new THREE.OrthographicCamera(-FRAME * 1.5, FRAME * 1.5, FRAME, 0, 1, 60);
+    const target = new THREE.WebGLRenderTarget(FRAME_PIXELS * models.length, FRAME_PIXELS, { type: THREE.HalfFloatType, samples: 4, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: 4 });
+    const scene = new THREE.Scene(), camera = new THREE.OrthographicCamera(-FRAME * models.length / 2, FRAME * models.length / 2, FRAME, 0, 1, 60);
     camera.position.set(0, 0, 30);
     const leaf = new THREE.MeshBasicMaterial({ map: t.leaf_c, vertexColors: true, side: THREE.DoubleSide, alphaTest: 0.4, toneMapped: false }), wood = new THREE.MeshBasicMaterial({ map: t.bark_c, color: BARK, vertexColors: true, toneMapped: false });
-    models.forEach((model, i) => { for (const [geometry, material] of [[model.leaf, leaf], [model.wood, wood]] as const) { const mesh = new THREE.Mesh(geometry, material); mesh.position.x = (i - 1) * FRAME; scene.add(mesh); } });
+    models.forEach((model, i) => { for (const [geometry, material] of [[model.leaf, leaf], [model.wood, wood]] as const) { const mesh = new THREE.Mesh(geometry, material); mesh.position.x = (i - (models.length - 1) / 2) * FRAME; scene.add(mesh); } });
     const before = { color: renderer.getClearColor(new THREE.Color()), alpha: renderer.getClearAlpha(), shadows: renderer.shadowMap.autoUpdate };
     renderer.setRenderTarget(target); renderer.setClearColor(new THREE.Color(0.05, 0.075, 0.025), 0); renderer.clear(); renderer.render(scene, camera);
     renderer.setRenderTarget(null); renderer.setClearColor(before.color, before.alpha); leaf.dispose(); wood.dispose();
+    for (const model of models) { model.leaf.dispose(); model.wood.dispose(); } // chỉ vẽ một lần để chụp, không giữ trên GPU
 
     const count = flat.cells.length, geometry = new THREE.InstancedBufferGeometry(), plane = new THREE.PlaneGeometry(FRAME, FRAME).translate(0, FRAME / 2, 0);
     geometry.index = plane.index; for (const name of ["position", "normal", "uv"]) geometry.setAttribute(name, plane.getAttribute(name));
@@ -166,7 +175,7 @@ export class Foliage {
           vRight = vec3(toward.z, 0.0, -toward.x); vToward = toward; vSpot = uv;
           float shown = step(cut, away) * step(away, ${REACH}.0);
           vec3 transformed = (vRight * position.x + vec3(0.0, position.y, 0.0)) * shown;`)
-        .replace("#include <uv_vertex>", "#include <uv_vertex>\nvMapUv = vec2((uv.x + cell) / 3.0, uv.y);");
+        .replace("#include <uv_vertex>", `#include <uv_vertex>\nvMapUv = vec2((uv.x + cell) / ${models.length}.0, uv.y);`);
       shader.fragmentShader = shader.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vRight, vToward; varying vec2 vSpot; uniform vec3 sunWay;")
         .replace("#include <normal_fragment_begin>", "vec2 bulge = vec2(vSpot.x * 2.0 - 1.0, vSpot.y * 2.4 - 1.35); vec3 normal = normalize((viewMatrix * vec4(normalize(vRight * bulge.x + vec3(0.0, bulge.y + 0.2, 0.0) + vToward * 0.55) + 0.45 * sunWay, 0.0)).xyz); vec3 nonPerturbedNormal = normal;").replace("#include <lights_physical_fragment>", MATTE);
     };
@@ -192,7 +201,7 @@ export class Foliage {
   }
 
   /** Thảm cỏ quanh camera: một lưới khóm cỏ cố định, GPU tự dời theo camera, tra bản đồ cỏ và cao độ. */
-  private lawn({ lawn: [left, top, width, height] }: DressFile, t: FoliageTextures, { terrain }: Manifest): THREE.InstancedMesh {
+  private lawn({ lawn: [left, top, width, height] }: DressFile, t: FoliageTextures, macro: THREE.Texture, { terrain }: Manifest): THREE.InstancedMesh {
     const side = GRASS_HALF * 2, count = side * side, geometry = new THREE.InstancedBufferGeometry(), blades = crossed(), spots = new Float32Array(count * 2);
     geometry.index = blades.index; for (const name of ["position", "normal", "uv"]) geometry.setAttribute(name, blades.getAttribute(name));
     // Từ trong ra ngoài, để mức thấp chỉ cần vẽ ít khóm hơn.
@@ -201,25 +210,25 @@ export class Foliage {
     const heights = new THREE.DataTexture(new Float32Array(terrain.heights), terrain.columns, terrain.rows, THREE.RedFormat, THREE.FloatType); heights.needsUpdate = true;
     const material = this.smallMaterial(t, true);
     material.onBeforeCompile = (shader) => {
-      Object.assign(shader.uniforms, { time: this.time, grassAt: this.grassAt, lawn: { value: t.lawn }, heights: { value: heights }, lawnBox: { value: new THREE.Vector4(left, top, width, height) }, terrainBox: { value: new THREE.Vector3(terrain.x, terrain.z, terrain.step) } });
+      Object.assign(shader.uniforms, { time: this.time, grassAt: this.grassAt, lawn: { value: t.lawn }, tMacro: { value: macro }, heights: { value: heights }, lawnBox: { value: new THREE.Vector4(left, top, width, height) }, terrainBox: { value: new THREE.Vector3(terrain.x, terrain.z, terrain.step) } });
       const place = `
         vec2 cell = floor(grassAt.xy / ${GRASS_STEP}) + spot; vec3 luck = fract(sin(vec3(dot(cell, vec2(127.1, 311.7)), dot(cell, vec2(269.5, 183.3)), dot(cell, vec2(419.2, 371.9)))) * 43758.5453);
         vec2 at = (cell + luck.xy) * ${GRASS_STEP}, map2 = (at - lawnBox.xy) / lawnBox.zw; float far = distance(at, cameraPosition.xz);
         vec2 edge = vec2(0.6 / lawnBox.z, 0.0), side = vec2(0.0, 0.6 / lawnBox.w); // cách bó vỉa 0,6 m
         float grows = map2.x > 0.0 && map2.y > 0.0 && map2.x < 1.0 && map2.y < 1.0 ? step(0.5, min(min(textureLod(lawn, map2 + edge, 0.0).r, textureLod(lawn, map2 - edge, 0.0).r), min(textureLod(lawn, map2 + side, 0.0).r, textureLod(lawn, map2 - side, 0.0).r))) : 0.0;
         // Ra xa thì thấp dần rồi hết, không thấy ranh giới.
-        float tall = grows * (0.10 + 0.10 * luck.x) * (1.0 - smoothstep(grassAt.z * 0.55, grassAt.z, far));
+        float tall = grows * (0.07 + 0.07 * luck.x) * (1.0 - smoothstep(grassAt.z * 0.55, grassAt.z, far));
         vec2 g = (at - terrainBox.xy) / terrainBox.z; ivec2 low = ivec2(floor(g)); vec2 part = fract(g);
         float floorY = mix(mix(texelFetch(heights, low, 0).r, texelFetch(heights, low + ivec2(1, 0), 0).r, part.x), mix(texelFetch(heights, low + ivec2(0, 1), 0).r, texelFetch(heights, low + ivec2(1, 1), 0).r, part.x), part.y) + 0.15;
         float turn = luck.x * 6.2832; vec3 blade = vec3(position.x * cos(turn) - position.z * sin(turn), position.y, position.x * sin(turn) + position.z * cos(turn)) * vec3(0.3 + 0.2 * luck.y, 1.0, 0.3 + 0.2 * luck.y) * vec3(step(0.001, tall), tall, step(0.001, tall));
         blade.x += position.y * 0.02 * sin(time * 2.0 + at.x * 0.7 + at.y * 0.4);
-        vec3 transformed = vec3(at.x, floorY, at.y) + blade; vKind = luck.z < 0.5 ? 0.0 : luck.z < 0.92 ? 3.0 : 1.0; vTone = 0.8 + 0.4 * luck.y; vRise = position.y;`;
-      shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nattribute vec2 spot; uniform vec4 grassAt, lawnBox; uniform vec3 terrainBox; uniform sampler2D lawn, heights; uniform float time; varying float vTone, vRise; float vKind;")
+        vec3 transformed = vec3(at.x, floorY, at.y) + blade; vKind = luck.z < 0.5 ? 0.0 : luck.z < 0.92 ? 3.0 : 1.0; vRise = position.y; vTurf = turfAt(at) * (0.9 + 0.2 * luck.y);`;
+      shader.vertexShader = shader.vertexShader.replace("#include <common>", `#include <common>\nattribute vec2 spot; uniform vec4 grassAt, lawnBox; uniform vec3 terrainBox; uniform sampler2D lawn, heights, tMacro; uniform float time; varying float vRise; varying vec3 vTurf; float vKind;${TURF}`)
         .replace("#include <begin_vertex>", place).replace("#include <uv_vertex>", "").replace("#include <project_vertex>", "vMapUv = vec2((uv.x + vKind) / 4.0, 0.5 + (1.0 - uv.y) / 2.0);\nvec4 mvPosition = viewMatrix * vec4(transformed, 1.0); gl_Position = projectionMatrix * mvPosition;")
         .replace("#include <worldpos_vertex>", "vec4 worldPosition = vec4(transformed, 1.0);");
-      shader.fragmentShader = shader.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vTone, vRise;").replace("#include <color_fragment>", `
-        // Cùng màu với thảm bên dưới, chỉ lấy đậm nhạt từ ảnh; gốc tan vào thảm nên không lộ từng khóm.
-        diffuseColor.rgb = vec3(0.118, 0.142, 0.047) * vTone * clamp(dot(diffuseColor.rgb, vec3(0.2, 0.7, 0.1)) / 0.105, 0.35, 1.9); diffuseColor.a *= smoothstep(0.02, 0.42, vRise);`)
+      shader.fragmentShader = shader.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vRise; varying vec3 vTurf;").replace("#include <color_fragment>", `
+        // Lấy đúng màu thảm ngay dưới chân khóm; gốc sẫm và tan vào thảm, ngọn sáng hơn một chút: không lộ từng khóm.
+        diffuseColor.rgb = vTurf * mix(0.92, 1.28, vRise); diffuseColor.a *= smoothstep(0.0, 0.3, vRise);`)
         .replace("#include <normal_fragment_begin>", "vec3 normal = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz); vec3 nonPerturbedNormal = normal;").replace("#include <lights_physical_fragment>", MATTE);
     };
     material.customProgramCacheKey = () => "cỏ";
@@ -229,7 +238,7 @@ export class Foliage {
   }
 
   apply({ treeNear, treeFar, small, shadowRange }: QualitySpec): void {
-    for (const pool of this.trees) { const [near, mid, casters] = pool.levels; Object.assign(near!, { from: 0, to: treeNear }); Object.assign(mid!, { from: treeNear, to: treeFar }); Object.assign(casters!, { from: 0, to: Math.min(treeFar * 1.3, shadowRange) }); }
+    const [near, mid, casters] = this.trees.levels; Object.assign(near!, { from: 0, to: treeNear }); Object.assign(mid!, { from: treeNear, to: treeFar }); Object.assign(casters!, { from: 0, to: Math.min(treeFar * 1.3, shadowRange) });
     this.cut.value = this.far = treeFar;
     this.flowers.levels[0]!.to = small * FLOWER_RANGE_FACTOR;
     // Lưới cỏ đặt lệch về phía trước camera nên bán kính lưới chỉ cần hai phần ba tầm nhìn cỏ.
@@ -249,11 +258,11 @@ export class Foliage {
     const x = flat > 0.5 ? this.look.x / flat : 0, y = flat > 0.5 ? this.look.z / flat : 0;
     if (!this.warming && camera.position.distanceToSquared(this.last) < REFRESH * REFRESH && (x - this.view.x) ** 2 + (y - this.view.y) ** 2 < 0.02) return;
     this.last.copy(camera.position); this.view.set(x, y);
-    for (const pool of this.trees) this.refresh(pool);
+    this.refresh(this.trees);
     for (const pool of this.pools) this.refresh(pool);
   }
 
-  private refresh({ x, z, count, matrices, tints, levels }: Pool): void {
+  private refresh({ x, z, count, matrices, tints, shapes, levels }: Pool): void {
     const { x: cx, z: cz } = this.last, { x: vx, y: vz } = this.view, most = Math.max(...levels.map(({ to }) => to)), counts = levels.map(() => 0);
     for (let i = 0; i < count; i += 1) {
       const dx = x[i]! - cx, dz = z[i]! - cz, square = dx * dx + dz * dz;
@@ -267,12 +276,14 @@ export class Foliage {
           const out = mesh.instanceMatrix.array as Float32Array;
           for (let e = 0; e < 16; e += 1) out[slot * 16 + e] = matrices[i * 16 + e]!;
           if (tints && mesh.instanceColor) for (let e = 0; e < 3; e += 1) mesh.instanceColor.array[slot * 3 + e] = tints[i * 3 + e]!;
+          if (shapes) (mesh.geometry.getAttribute("shape").array as Float32Array)[slot] = shapes[i]!;
         }
       }
     }
     levels.forEach(({ meshes }, k) => { for (const mesh of meshes) {
       mesh.count = this.warming ? Math.max(counts[k]!, 1) : counts[k]!; mesh.visible = mesh.count > 0; mesh.instanceMatrix.clearUpdateRanges(); mesh.instanceMatrix.addUpdateRange(0, mesh.count * 16); mesh.instanceMatrix.needsUpdate = true;
       if (mesh.instanceColor) { mesh.instanceColor.clearUpdateRanges(); mesh.instanceColor.addUpdateRange(0, mesh.count * 3); mesh.instanceColor.needsUpdate = true; }
+      if (shapes) { const shape = mesh.geometry.getAttribute("shape") as THREE.InstancedBufferAttribute; shape.clearUpdateRanges(); shape.addUpdateRange(0, mesh.count); shape.needsUpdate = true; }
     } });
   }
 }

@@ -102,6 +102,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .menu .record { margin: 24px 0 0; color: var(--yellow); font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .menu .choices { display: grid; gap: 2px; margin: 20px -14px 0; }
 .menu .choice { display: grid; grid-template-columns: 1fr auto; gap: 0 12px; padding: 7px 14px 9px; } .menu .choice b::before { content: "‹ "; } .menu .choice b::after { content: " ›"; } .menu .choice small { grid-column: 1 / -1; font-size: 16px; opacity: 0.85; }
+.menu[data-screen="bench"] { width: min(620px, calc(100vw - 68px)); } .menu[data-screen="bench"] .list { margin-top: 20px; } .menu[data-screen="bench"] th { padding-right: 18px; white-space: nowrap; }
 .menu[data-screen="results"] { width: min(560px, calc(100vw - 68px)); }
 .menu[data-screen="results"] h2 { margin-bottom: 4px; } .menu .note { margin: 0 0 16px; } .menu[data-screen="results"] .list { margin-top: 22px; }
 .menu [data-screen="results"] td:nth-child(n + 3), .menu [data-screen="results"] thead th:nth-child(n + 3) { text-align: right; font-variant-numeric: tabular-nums; } .menu [data-screen="results"] .chip { margin-right: 10px; } .menu [data-screen="results"] small { font-size: 15px; font-weight: 500; opacity: 0.8; }

@@ -1,8 +1,8 @@
 # TRẠNG THÁI
 
-Cập nhật: 2026-12-30
+Cập nhật: 2026-12-31
 
-**Đang ở:** GĐ4 phần A xong trên nhánh `gd4-hinh-anh`, chưa gộp vào `main`, chờ người dùng duyệt.
+**Đang ở:** GĐ4 phần C trên nhánh `gd4c-thoi-tiet`. Phần A, B đã duyệt và gộp vào `main`.
 
 | Giai đoạn | Trạng thái |
 | --- | --- |
@@ -11,8 +11,9 @@ Cập nhật: 2026-12-30
 | GĐ2 Xe | Xong cả 3 xe, tag `gd2-done` |
 | GĐ3 phần A: luật đua, tính giờ, menu | Xong |
 | GĐ3 phần B: đua với AI | Xong, tag `gd3-done`, đã duyệt 2026-12-30 |
-| GĐ4 phần A: ánh sáng, mặt đường, cây, mặt hồ | Xong trên nhánh `gd4-hinh-anh`, chờ duyệt |
-| GĐ4 phần B: mặt tiền nhà, công trình, ban đêm, mưa | Chưa bắt đầu |
+| GĐ4 phần A: ánh sáng, mặt đường, cây, mặt hồ | Xong, đã duyệt 2026-12-30, đã gộp vào `main` |
+| GĐ4 phần B: sửa cây và nắng, mặt tiền nhà, công trình riêng, nút đo | Xong, đã duyệt, đã gộp vào `main` ngày 2026-12-31 |
+| GĐ4 phần C: hoàng hôn, đêm, mưa, sức sống đường phố | Đang làm |
 | GĐ5, GĐ6 | Chưa bắt đầu |
 
 ## Máy
@@ -21,6 +22,45 @@ Cập nhật: 2026-12-30
 - Thư viện bản đồ Python (pyproj, shapely, rasterio, scipy, overturemaps...) đều có bản cài sẵn cho Python 3.14; đã cài vào `.venv`, danh sách ở `tools/map/requirements.txt`.
 
 - Chrome đã chạy mặc định trên RTX 4050 (người dùng đã đổi trong Windows Settings).
+
+## GĐ4 phần B: nhật ký từng mục
+Đo nhanh bằng `node scripts/nhanh.mjs`: 6 xe thể thao, 20 giây, mức Vừa, 1080p.
+
+| Mục | FPS | 1% thấp | Lượt vẽ | Tam giác |
+| --- | --- | --- | --- | --- |
+| Trước khi sửa | 142,9 | 80,6 | 261 | 1,24 triệu |
+| 1. Cây, nắng, cỏ, đảo Tháp Rùa | 143,9 | 135,6 | 242 | 1,14 triệu |
+| 2. Mặt tiền nhà | 144,0 | 138,6 | 259 | 1,33 triệu |
+| 3. Sáu công trình riêng | 144,0 | 138,2 | 265 | 1,31 triệu |
+| 4. Nút đo hiệu năng | 144,0 | 138,0 | 262 | 1,25 triệu |
+
+Mục 2: 9.789 khối nhà có cửa, tầng, vết ố bằng một shader và một bảng cửa tự vẽ (`tools/look/facades.py`), không thêm lượt vẽ cho nhà thường. 213 nhà cách tim tuyến dưới 45 m có phần nhô ra (`tools/map/houses.py`): 229 biển hiệu, 78 biển dọc, 263 cục nóng, 117 bồn nước, 948 dây. Không còn cặp nhà kề nhau nào giống hệt. `colliders.json` và `roads.json` giống hệt bản cũ từng byte; 3/3 cuộc đua AI về đích.
+
+Mục 3: `tools/map/monuments.py` dựng Tháp Rùa, cầu Thê Húc, đền Ngọc Sơn (kèm lầu Đắc Nguyệt, đình Trấn Ba, Đài Nghiên), Tháp Bút, khối góc Bưu điện, Tràng Tiền Plaza, Nhà hát Lớn. Mỗi cái có bản gần 2,7 đến 7,6 nghìn tam giác và bản xa 1,2 đến 2,9 nghìn, đổi ở khoảng 130 m; tổng tải 1,4 MB. Khối va chạm cũ giữ nguyên, `colliders.json` không đổi. Tâm sáu công trình lệch OSM dưới 0,3 m. Sửa chóp Tràng Tiền từ góc tây nam sang đúng mặt vát nhìn ra hồ.
+OSM ngày 30/12/2026: đầu bắc hồ không có nhà nào mới hay bị xóa so với bản đang dùng. Tòa "Hàm cá mập" (1-3-5 Đinh Tiên Hoàng, phá xong 8/2025) không có trong game, chỗ đó là đất trống.
+
+Mục 4: Cài đặt có "Đo hiệu năng" (`src/core/bench.ts`): 60 giây đua 6 xe ở mức đang chọn, rồi 6 giây không vẽ gì để đo riêng cái máy. Khung khựng tính là do game nếu CPU hoặc card đồ họa của game cũng chậm theo, do máy nếu game làm xong đúng nhịp mà khung vẫn tới muộn, còn lại ghi "chưa rõ". Đã thử trong Chrome: ba khung cố tình làm khựng đều bị tính là do game. Trường hợp máy bận mới thử bằng số giả lập trong `tests/bench.test.ts`. Chỉ mở được từ menu chính, không mở được khi đang dở cuộc đua.
+
+### Nghiệm thu phần B (2026-12-31)
+| Mức | FPS | 1% thấp | Lượt vẽ | Tam giác |
+| --- | --- | --- | --- | --- |
+| Thấp | 144,0 | 139,4 | 214 | 0,88 triệu |
+| Vừa | 144,0 | 137,3 | 266 | 1,19 triệu |
+| Cao | 144,0 | 139,6 | 280 | 1,37 triệu |
+
+- Đo 20 giây, 6 xe, RTX 4050, màn hình 144 Hz nên FPS bị chặn ở 144. Bài `fps-test` mức Vừa: cao nhất 280 lượt vẽ, 1,25 triệu tam giác.
+- Tải lần đầu 29,6 MB. Tab game 270 đến 430 MB, không tăng dần qua 20 lần vào ra và 10 cuộc đua.
+- 148/148 test, `verify` ĐẠT, tường trùng mặt 0 m, va chạm và đường trùng từng byte với trước phần B, 3/3 cuộc đua AI đủ xe về đích.
+- Trong Chrome: `drive-test` cả bốn phần, `race-test` các phần `menu`, `dua`, `luat`, `doixe`, `ram`, `ai`, `ramai`, `do` đều đạt.
+- **Bài húc xe `race-test vaxe`: lỗi của bài thử, đã sửa.** Xếp xe cố định, cùng hạt ngẫu nhiên, số bước vật lý mỗi khung cố định: 10/10 trên `main`, 10/10 trên `gd4b-nha`, 20 lần trùng nhau tới từng vị trí xe và trùng cả bản mô phỏng (cùng mã băm -24177991). Bài cũ hỏng vì hai lẽ: "dính nhau" đo bằng khoảng cách tâm xe dưới 4,75 m nên tính cả lúc chạy song song (cách xếp 18: "sát nhau" 6,2 giây nhưng chạm thật chỉ 0,85 giây); "mất tốc độ" so tốc độ thấp nhất trước và sau trong khi vẫn đạp ga. Bài mới (`scripts/bump-check.mjs`) đo chạm thật, lực, và xe có rời nhau sau khi phanh. `tests/bump.test.ts` chạy 20 cách xếp khác nhau đều đạt; hàn cứng hai xe lại thì bài thử báo dính.
+- Bài RAM bắt được 12 lưới cây mẫu nằm lại trên card sau khi chụp ảnh cây xa, đã giải phóng.
+
+### Còn giả ở phần B
+- Kiểu nhà, màu, cửa, biển hiệu là suy đoán theo kích thước và khu vực. Trong nhà không có gì, kính chỉ là hình vẽ.
+- Trừ phần nhô ra, cửa là hình phẳng: nhìn sát và chéo sẽ thấy.
+- Hàng trong cửa tiệm lặp lại, nhìn gần giống giá sách. Sân trong các khu nhà cơ quan còn trống trơn.
+- Nhà chưa soi bóng xuống hồ. Cây nhìn từ trên cao, sát tán còn thấy mảng lá. Đảo Tháp Rùa có mép thẳng theo đường viền OSM.
+- Đền Ngọc Sơn là một khối, chưa tách ba nếp nhà.
 
 ## Kết quả GĐ4 phần A: ánh sáng, mặt đường, cây, mặt hồ
 FPS khi 6 xe thể thao bám sát, 1920x1080, RTX 4050, mỗi lượt 13 giây (`scripts/fps-race.mjs`):
@@ -49,7 +89,7 @@ FPS khi 6 xe thể thao bám sát, 1920x1080, RTX 4050, mỗi lượt 13 giây (
 3. Cỏ mọc lấn bó vỉa, lá quá rực, mức Thấp ẩn cây mà va chạm vẫn còn.
 
 ### Còn giả, chưa sửa
-- Nhà vẫn là khối trơn: phần B.
+- Nhà vẫn là khối trơn: đã xử lý ở phần B.
 - Cành lớn dưới tán hơi trơ, ba dáng cây lặp lại khi nhìn cả hàng. Tán nhìn gần còn thấy mảng lá phẳng.
 - Nhà cửa không soi bóng xuống hồ, chỉ có trời, cây, kè, Tháp Rùa, cầu Thê Húc.
 - Bóng cây không đổ lên mặt nước.
