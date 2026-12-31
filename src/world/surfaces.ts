@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { KTX2Loader } from "three/examples/jsm/loaders/KTX2Loader.js";
+import { AMBIENT, AMBIENT_HEAD } from "./ambient";
 
 /**
  * Chất liệu mặt đất. Lưới của map không có UV: mọi ảnh đặt theo tọa độ thật (mét), đúng cỡ ngoài đời, khít qua ranh giới các ô.
@@ -52,11 +53,11 @@ export const TURF = `
   }
 `;
 
-interface Recipe { uniforms: Record<string, THREE.Texture>; vertexHead?: string; vertexBody?: string; head: string; /** Sửa `diffuseColor`, đặt `bump` (pháp tuyến theo trục thế giới), `rough` và `shine` (0..1, kính). */ body: string }
+interface Recipe { uniforms: Record<string, THREE.Texture>; vertexHead?: string; vertexBody?: string; head: string; /** Sửa `diffuseColor`, đặt `bump` (pháp tuyến theo trục thế giới), `rough`, `shine` (0..1, kính) và `glow` (ánh sáng tự phát). */ body: string }
 
 export const patch = (material: THREE.MeshStandardMaterial, name: string, macro: THREE.Texture, { uniforms, vertexHead = "", vertexBody = "", head, body }: Recipe): THREE.MeshStandardMaterial => {
   material.onBeforeCompile = (shader) => {
-    shader.uniforms.tMacro = { value: macro };
+    shader.uniforms.tMacro = { value: macro }; Object.assign(shader.uniforms, AMBIENT);
     for (const [key, value] of Object.entries(uniforms)) shader.uniforms[key] = { value };
     shader.vertexShader = shader.vertexShader.replace("#include <common>", `#include <common>\nvarying vec3 vPlace; varying vec3 vUpward;${vertexHead}`)
       .replace("#include <project_vertex>", `#include <project_vertex>
@@ -66,9 +67,10 @@ export const patch = (material: THREE.MeshStandardMaterial, name: string, macro:
   mat4 put = modelMatrix;
 #endif
 vPlace = (put * vec4(transformed, 1.0)).xyz; vUpward = mat3(put) * normal;${vertexBody}`);
-    shader.fragmentShader = shader.fragmentShader.replace("#include <common>", `#include <common>\n${HEAD}${head}`)
-      .replace("#include <color_fragment>", `#include <color_fragment>\nvec3 facing = normalize(vUpward), bump = facing; float rough = roughness, shine = 0.0;\n${body}`)
+    shader.fragmentShader = shader.fragmentShader.replace("#include <common>", `#include <common>\n${AMBIENT_HEAD}${HEAD}${head}`)
+      .replace("#include <color_fragment>", `#include <color_fragment>\nvec3 facing = normalize(vUpward), bump = facing; vec3 glow = vec3(0.0); float rough = roughness, shine = 0.0;\n${body}`)
       .replace("#include <roughnessmap_fragment>", "float roughnessFactor = rough;")
+      .replace("#include <emissivemap_fragment>", "totalEmissiveRadiance += glow;")
       .replace("#include <metalnessmap_fragment>", "float metalnessFactor = metalness + shine * 0.35;")
       .replace("#include <normal_fragment_maps>", "normal = normalize((viewMatrix * vec4(bump, 0.0)).xyz);");
   };

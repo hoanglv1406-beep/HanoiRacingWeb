@@ -104,6 +104,10 @@ Vị trí, hướng, mặt bằng theo OSM; hoa văn và tỉ lệ từng phần
 - **Lầu Đắc Nguyệt:** OSM không vẽ, đặt sát đầu cầu phía đảo. **Đài Nghiên:** mặt bằng và cao 6 m theo OSM, dáng là phỏng đoán.
 - **Đền Ngọc Sơn:** chưa tách ba nếp nhà như ngoài đời, vẫn là một khối hai tầng mái theo mặt bằng OSM.
 
+## Đảo Tháp Rùa và cửa hàng (GĐ4 phần C)
+- OSM vẽ bờ đảo bằng vài đoạn thẳng. Bờ cong, đá và cỏ nước trong game là phỏng đoán, lệch bờ OSM tối đa 1,7 m, diện tích giữ nguyên.
+- Đồ bày trong cửa hàng là hình tự vẽ theo nghề trên biển, không chụp lại cửa hàng thật nào.
+
 ## Độ chính xác của chính OSM
 So 41 nhà lớn với footprint Microsoft vẽ từ ảnh vệ tinh: lệch trung vị 2,6 m; nhìn chung OSM nằm lệch khoảng 0,9 m về phía tây và 0,9 m về phía nam so với Microsoft. Đây là sai khác giữa hai nguồn, không biết nguồn nào đúng hơn. Các sai số trong báo cáo GĐ1 là so với OSM, chưa phải so với đo đạc thực địa.
 

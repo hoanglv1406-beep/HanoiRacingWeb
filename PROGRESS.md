@@ -23,6 +23,18 @@ Cập nhật: 2026-12-31
 
 - Chrome đã chạy mặc định trên RTX 4050 (người dùng đã đổi trong Windows Settings).
 
+## GĐ4 phần C: nhật ký từng mục
+Đo như phần B: 6 xe thể thao, 20 giây, mức Vừa, 1080p. Ảnh thử ở `artifacts/gd4c/`.
+
+| Mục | FPS | 1% thấp | Lượt vẽ | Tam giác |
+| --- | --- | --- | --- | --- |
+| 2. Lá cây, cửa hàng, đảo Tháp Rùa, mái bằng | 141,0 | 71 | 267 | 1,31 triệu |
+
+Mục 2:
+- Lá đơn dài khoảng 8 đến 11 cm, lá nhỏ kiểu si 6 đến 8 cm, tàu lá phượng 12 đến 17 cm (trước là 45 cm). Ảnh lá tăng lên 2048 px, thêm 1,8 MB tải.
+- Trong cửa hàng là căn phòng sâu 3,2 m tính trong shader (`src/world/shops.ts`), hình vẽ ở `scripts/build-shops.mjs`. 229 gian có biển: 127 gian mở đủ tám kiểu khớp biển, 102 gian đóng cửa cuốn.
+- Bờ đảo Tháp Rùa lệch bờ vẽ trong OSM tối đa 1,7 m, diện tích giữ nguyên. Tuyến đua, cây, đèn, va chạm không đổi một con số nào: `tools/map/dress.py dao` chỉ dựng lại phần đảo.
+
 ## GĐ4 phần B: nhật ký từng mục
 Đo nhanh bằng `node scripts/nhanh.mjs`: 6 xe thể thao, 20 giây, mức Vừa, 1080p.
 

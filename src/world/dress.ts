@@ -15,8 +15,10 @@ export interface DressTile {
   lamps?: number[][];
   /** [x, y, z, hướng]. */
   benches?: number[][];
-  /** [x, y, z, cỡ (phần trăm), màu]. */
+  /** [x, y, z, cỡ (phần trăm), màu; từ 4 trở lên là cỏ nước]. */
   flowers?: number[][];
+  /** Đá tự nhiên quanh đảo Tháp Rùa: [x, y, z, cỡ, hướng]. */
+  rocks?: number[][];
 }
 export interface DressFile { /** Ảnh public/look/lawn.png: [x, z góc tây bắc, rộng, cao], một điểm ảnh một mét. */ lawn: [number, number, number, number]; tiles: Record<string, DressTile> }
 

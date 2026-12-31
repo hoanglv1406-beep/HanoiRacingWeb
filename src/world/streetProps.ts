@@ -35,3 +35,13 @@ export const stoneBench = (): THREE.BufferGeometry => mergeGeometries([
   tint(slab(1.5, 0.08, 0.42).translate(0, 0.44, 0.02), "#a9a6a0"), tint(slab(1.5, 0.4, 0.07).rotateX(-0.2).translate(0, 0.72, -0.21), "#b1aea8"),
   tint(slab(0.12, 0.42, 0.4).translate(-0.52, 0.2, 0), "#96938d"), tint(slab(0.12, 0.42, 0.4).translate(0.52, 0.2, 0), "#96938d"),
 ])!;
+
+/** Hòn đá ven nước, bán kính khoảng 1: khối 20 mặt chia nhỏ một lần, đỉnh xô lệch, mặt phẳng gãy; phần dưới sẫm vì ẩm và rêu. */
+export function shoreRock(): THREE.BufferGeometry {
+  const geometry = new THREE.IcosahedronGeometry(1, 1), at = geometry.getAttribute("position"), color = new Float32Array(at.count * 3), dry = new THREE.Color("#7f7b70"), wet = new THREE.Color("#3f4432"), mix = new THREE.Color();
+  for (let i = 0; i < at.count; i += 1) {
+    const x = at.getX(i), y = at.getY(i), z = at.getZ(i), dent = 0.84 + 0.16 * Math.sin(x * 5.1 + z * 3.3 + 0.7) + 0.13 * Math.sin(y * 6.3 - x * 2.9);
+    at.setXYZ(i, x * dent, y * dent, z * dent); mix.lerpColors(wet, dry, THREE.MathUtils.smoothstep(y, -0.1, 0.45)).multiplyScalar(0.85 + 0.3 * Math.abs(Math.sin(x * 9 + y * 7 + z * 5))).toArray(color, i * 3);
+  }
+  geometry.setAttribute("color", new THREE.BufferAttribute(color, 3)); geometry.deleteAttribute("uv"); geometry.computeVertexNormals(); return geometry;
+}
