@@ -241,7 +241,8 @@ async function rivalMemory() {
   }
   report.rounds = rounds; const first = rounds[1], last = rounds.at(-1);
   check("10 cuộc đua liên tiếp không tăng RAM", last.heapMB - first.heapMB < 3 && last.tabMB - first.tabMB < 40, rounds.map((r) => `${r.lượt}: ${r.tabMB} MB, heap ${r.heapMB}`).join(" | "));
-  check("Không rò khối vật lý, phần tử, lưới", rounds.every((r) => r.bodies === first.bodies && r.geometries <= r.alive) && last.nodes - first.nodes < 60 && last.listeners === first.listeners && last.textures === first.textures && last.programs === first.programs, JSON.stringify([first, last]));
+  // Tiếng đang phát giữ một sự kiện `onended` nên số này nhấp nhô 188 đến 191; rò 1 sự kiện mỗi cuộc thì 6 cuộc đã quá mức 3.
+  check("Không rò khối vật lý, phần tử, lưới", rounds.every((r) => r.bodies === first.bodies && r.geometries <= r.alive) && last.nodes - first.nodes < 60 && last.listeners <= first.listeners + 3 && last.textures === first.textures && last.programs === first.programs, JSON.stringify([first, last]));
 }
 
 /** Khung hình chậm nhất ngay sau mỗi lần đổi xe, lần đầu trong phiên. Đối chứng: đứng yên không đổi gì. */

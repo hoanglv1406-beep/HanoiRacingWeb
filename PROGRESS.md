@@ -55,6 +55,13 @@ Mục 4, hiệu năng:
 
 Mục 5, bản chơi: `choi-game.bat` (gọi `scripts/choi-game.mjs`) và `README.md`. Đã thử: mở mới, tự dựng lại khi mã mới hơn, mở lần hai thì chỉ mở lại trình duyệt, cổng 4180 bận thì sang 4181 và báo kỷ lục lưu riêng theo cổng, đóng là tắt.
 
+Kiểm tra cuối (đang dở, tạm dừng vì người dùng đang dùng máy):
+- Đạt: 172 test, 30/30 cuộc đua AI mô phỏng, 16 bài nghiệm thu trong trình duyệt. Riêng `race-test ramai` lần đầu báo hỏng vì đòi số sự kiện bằng hệt nhau; số này nhấp nhô 188 đến 191 rồi về 188, không phải rò, nên đã nới cho chênh 3 và chạy lại đạt.
+- Chơi tự động 20 phút, 3 xe, 4 kiểu trời: không văng, 0 lỗi console, bộ nhớ JS 27 rồi 23 MB. RAM cả trình duyệt 1.340 đến 1.400 MB ở phút 6 đến 17, mốc cuối 1.560 MB, đầu bài 1.517 MB: chưa đủ để nói là phẳng.
+- **Chưa đạt trọn:** trong bài 20 phút, từ phút 5 nhiều lượt 1% thấp dưới 60, thấp nhất 27. Lúc đo lại ngay sau đó, trình duyệt mới cũng chậm, cửa sổ thử không ở phía trước, bốn nhân tiết kiệm điện kín việc còn nhân mạnh gần rảnh. Ép về nhân mạnh: phép tính cố định 13,4 còn 5,5 ms, game 5,9 còn 4,2 ms, nhưng 1% thấp vẫn 41 đến 57 khi người dùng đang mở cửa sổ khác. Cần đo lại lúc máy rảnh.
+- Tải lần đầu 34,7 MB, trong đó tiếng 2,16 MB.
+- Còn lại: đo lại 4 kiểu trời lúc máy rảnh, thử `choi-game.bat` từ đầu, chụp lại ảnh menu, đẩy nhánh.
+
 ## GĐ4 phần C: nhật ký từng mục
 Đo như phần B: 6 xe thể thao, 20 giây, mức Vừa, 1080p. Ảnh thử ở `artifacts/gd4c/`.
 
