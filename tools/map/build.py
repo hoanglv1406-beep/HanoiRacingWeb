@@ -13,6 +13,7 @@ from collections import Counter, defaultdict
 
 import numpy as np
 import shapely
+import shapely.affinity
 from shapely import LineString, Point, Polygon, STRtree, unary_union
 from shapely.ops import polygonize
 
@@ -51,6 +52,17 @@ def polygons_only(geometry):
 def turtle_island(lake):
     """Đảo Tháp Rùa: lỗ của mặt hồ chứa chân tháp."""
     return next(Polygon(r) for p in shapely.get_parts(lake) if p.geom_type == "Polygon" for r in p.interiors if Polygon(r).contains(Point(-21.2, -103.2)))
+
+
+def soften_island(lake):
+    """Bờ đảo Tháp Rùa trong OSM là vài đoạn thẳng. Làm mềm thành đường cong tự nhiên, lệch bản gốc tối đa 1,7 m, tâm và diện tích giữ nguyên."""
+    old = turtle_island(lake); ring = LineString(old.exterior.coords); n = 180; at = np.array([ring.interpolate(k / n, normalized=True).coords[0] for k in range(n)])
+    z = np.fft.fft(at[:, 0] + 1j * at[:, 1]); k = np.fft.fftfreq(n, 1 / n); smooth = np.fft.ifft(z * np.exp(-(k / 5.0) ** 2))
+    a = np.arange(n) / n * 2 * np.pi; wobble = 0.28 * np.sin(7 * a + 1.3) + 0.2 * np.sin(11 * a + 4.1) + 0.14 * np.sin(17 * a + 0.4)
+    out = smooth - smooth.mean(); smooth = smooth.mean() + out * (1 + wobble / np.abs(out)); new = Polygon(np.column_stack([smooth.real, smooth.imag]))
+    c = old.centroid; new = shapely.affinity.scale(new, *[np.sqrt(old.area / new.area)] * 2, origin=new.centroid); new = shapely.affinity.translate(new, c.x - new.centroid.x, c.y - new.centroid.y)
+    log(f"đảo Tháp Rùa: {old.area:.0f} m2, bờ mới lệch bờ OSM tối đa {old.exterior.hausdorff_distance(new.exterior):.2f} m")
+    return lake.union(old).difference(new)
 
 
 def surface_layers(osm, network, buildings, lake, river, area):
@@ -149,7 +161,7 @@ def ground_surface(tiles, layers, area, network, height):
             base = np.where(shapely.contains_xy(height.river_zone, flat), height.river_level, height.water_level)
         elif k != ROAD:
             base = base + KERB
-            near = shapely.dwithin(height.island, shapely.points(flat), 0.02)
+            near = shapely.dwithin(height.island, shapely.points(flat), 0.08)  # hai lần làm gọn đường bờ lệch nhau tới 6 cm
             if near.any():
                 t = np.clip(shapely.distance(height.island.boundary, shapely.points(flat[near])) / ISLAND_SLOPE, 0, 1)
                 low = height.water_level + 0.12
@@ -480,6 +492,7 @@ def main() -> None:
     footprints = unary_union([p.buffer(0) for _, p, _, _ in buildings] + [osm.polygon(osm.ways[i]) for i in (37933050, 1582903212)])
     log(f"đọc xong: {len(osm.ways)} way, {len(buildings)} nhà")
     terrain = Terrain(lake, river, footprints)
+    lake = soften_island(lake)  # sau khi tính cao độ, nên nền đất chỗ khác không đổi
     height = Height(terrain, river, turtle_island(lake))
     network = roadnet.build(osm, footprints)
     log(f"mạng đường: {len(network.roads)} đoạn, mặt đường {network.surface.area:.0f} m2")

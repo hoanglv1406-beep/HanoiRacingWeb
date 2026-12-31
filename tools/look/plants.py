@@ -50,7 +50,7 @@ def tuft(size, blades, tall, width, tone, flowers=None):
 
 
 if __name__ == "__main__":
-    s = 512; sheet = np.zeros((2 * s, 2 * s, 4), np.float32)
+    s = 1024; sheet = np.zeros((2 * s, 2 * s, 4), np.float32)
     for i in range(4):
         y, x = divmod(i, 2); sheet[y * s:(y + 1) * s, x * s:(x + 1) * s] = leaves(OUT / f"leaf-{i}.png", s, np.ones(3, np.float32), 1.0)
     save("leaf_c", sheet)

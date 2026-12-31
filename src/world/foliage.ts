@@ -7,7 +7,7 @@ import type { DressFile } from "./dress";
 import { MIRRORED } from "./lake";
 import type { Manifest } from "./mapData";
 import { TURF } from "./surfaces";
-import { lakeLamp, stoneBench, streetLamp } from "./streetProps";
+import { lakeLamp, shoreRock, stoneBench, streetLamp } from "./streetProps";
 import { buildTree, packShapes, SHAPES, shapeOf, TREE_HEIGHT, type TreeModel, unpackShapes } from "./treeShapes";
 
 /** Chỉ dựng lại danh sách khi camera đã đi chừng này mét. */
@@ -97,7 +97,12 @@ export class Foliage {
     simple(lamps.filter((l) => l[4] === 0), streetLamp(), metal, LAMP_RANGE, 200); simple(lamps.filter((l) => l[4] === 1), lakeLamp(), metal, LAMP_RANGE, 100);
     simple(all.flatMap((tile) => tile.benches ?? []), stoneBench(), stone, BENCH_RANGE, 90);
 
-    // ---- hoa
+    // ---- đá quanh đảo Tháp Rùa
+    const rocks = all.flatMap((tile) => tile.rocks ?? []), pile = new THREE.InstancedMesh(shoreRock(), stone, rocks.length), turned = new THREE.Object3D();
+    rocks.forEach(([x, y, z, size, turn], i) => { const s = size! / 100; turned.position.set(x! / 100, y! / 100, z! / 100); turned.rotation.set(luck(i, 7) * 0.5, turn! * Math.PI / 180, luck(i, 8) * 0.5); turned.scale.set(s * (0.9 + 0.5 * luck(i, 9)), s * (0.6 + 0.35 * luck(i, 10)), s); turned.updateMatrix(); pile.setMatrixAt(i, turned.matrix); });
+    pile.computeBoundingSphere(); pile.receiveShadow = true; pile.layers.enable(MIRRORED); this.group.add(pile);
+
+    // ---- hoa và cỏ nước
     const small = this.smallMaterial(textures, false), bunches = all.flatMap((tile) => tile.flowers ?? []);
     this.flowers = this.pool(bunches.length, false);
     bunches.forEach(([x, y, z, size, kind], i) => {
@@ -190,7 +195,7 @@ export class Foliage {
     material.forceSinglePass = true;
     if (!grass) {
       material.onBeforeCompile = (shader) => {
-        shader.vertexShader = shader.vertexShader.replace("#include <uv_vertex>", "#include <uv_vertex>\nvMapUv = vec2((uv.x + instanceMatrix[0].w) / 4.0, (1.0 - uv.y) / 2.0);")
+        shader.vertexShader = shader.vertexShader.replace("#include <uv_vertex>", "#include <uv_vertex>\nfloat kind = instanceMatrix[0].w; vMapUv = vec2((uv.x + mod(kind, 4.0)) / 4.0, (floor(kind / 4.0) + 1.0 - uv.y) / 2.0);")
           .replace("#include <project_vertex>", "vec4 mvPosition = modelViewMatrix * vec4((instanceMatrix * vec4(transformed, 1.0)).xyz, 1.0); gl_Position = projectionMatrix * mvPosition;")
           .replace("#include <worldpos_vertex>", "vec4 worldPosition = modelMatrix * vec4((instanceMatrix * vec4(transformed, 1.0)).xyz, 1.0);");
         shader.fragmentShader = shader.fragmentShader.replace("#include <normal_fragment_begin>", "vec3 normal = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz); vec3 nonPerturbedNormal = normal;").replace("#include <lights_physical_fragment>", MATTE);

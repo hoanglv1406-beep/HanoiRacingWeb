@@ -2,9 +2,10 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { Level } from "../src/race/aiDriver";
 import { RACE_LAPS } from "../src/race/race";
+import { WET_GRIP } from "../src/view/weatherKinds";
 import { type RaceReport, runRace } from "./raceRun";
 
-/** Bộ nghiệm thu 30 cuộc đua: `npm run races` chia cho nhiều tiến trình, mỗi tiến trình nhận một danh sách "độ khó:số" qua biến RACES. */
+/** Bộ nghiệm thu 30 cuộc đua: `npm run races` chia cho nhiều tiến trình, mỗi tiến trình nhận một danh sách "độ khó:số" (thêm ":uot" cho đường ướt) qua biến RACES. */
 const list = (process.env.RACES ?? "").split(",").filter(Boolean);
 const CAR_OF = ["sport", "sedan", "suv"];
 
@@ -22,10 +23,10 @@ export function check(report: RaceReport): void {
 
 describe.runIf(list.length > 0)("30 cuộc đua", () => {
   it.each(list)("%s", async (item) => {
-    const [level, number] = item.split(":") as [Level, string], n = Number(number);
-    const report = await runRace({ level, seed: 1000 + n, mine: CAR_OF[n % 3]!, mixed: n % 5 === 4 });
+    const [level, number, wet] = item.split(":") as [Level, string, string?], n = Number(number);
+    const report = await runRace({ level, seed: 1000 + n, mine: CAR_OF[n % 3]!, mixed: n % 5 === 4, surface: wet ? WET_GRIP : 1 });
     mkdirSync("artifacts/gd3/dua", { recursive: true });
-    writeFileSync(`artifacts/gd3/dua/${level}-${n}.json`, JSON.stringify(report));
+    writeFileSync(`artifacts/gd3/dua/${level}-${n}${wet ? "-uot" : ""}.json`, JSON.stringify(report));
     check(report);
   }, 200000);
 });

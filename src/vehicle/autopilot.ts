@@ -11,7 +11,7 @@ export interface RaceLoop {
 export interface PilotOptions { /** Gia tốc ngang và phanh chấp nhận (m/s²), tốc độ trần (m/s). */ grip: number; brake: number; top: number }
 
 /** Mức chạy vừa sức từng xe: ôm cua khoảng ba phần tư độ bám của bánh trước, phanh khoảng sáu phần mười độ bám dọc. */
-export const pilotFor = (spec: CarSpec): Partial<PilotOptions> => ({ grip: 7.65 * spec.frontGrip, brake: 5.8 * spec.traction });
+export const pilotFor = (spec: CarSpec, surface = 1): Partial<PilotOptions> => ({ grip: 7.65 * spec.frontGrip * surface, brake: 5.8 * spec.traction * surface });
 
 /** Tự lái theo tuyến đua: ngắm một điểm phía trước, giữ tốc độ vừa với độ cong. */
 export class Autopilot {

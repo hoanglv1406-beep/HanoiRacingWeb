@@ -1,9 +1,14 @@
 import * as THREE from "three";
-import { HAZE, SUN } from "../view/sky";
+import { AMBIENT } from "./ambient";
+import { HAZE_SCREEN, SUN } from "../view/sky";
 import { seeded } from "./treeShapes";
 
 /** Lớp vật được soi xuống hồ: trời, cây ở dạng ảnh phẳng, Tháp Rùa, cầu Thê Húc, bờ kè. Nhà không soi vì cây ven hồ đã che. */
 export const MIRRORED = 1;
+/** Thêm khi đường ướt: nhà hai bên và đèn xe soi xuống vũng nước. */
+export const WET_MIRRORED = 2;
+/** Xe soi xuống vũng nước, chỉ ở mức đồ họa Cao. */
+export const CAR_MIRRORED = 3;
 /** Xa hồ hơn chừng này (m) thì khỏi vẽ phản chiếu. */
 const RANGE = 450;
 /** Mặt phẳng cắt lùi xuống chừng này để mép phản chiếu không hở khi gợn sóng. */
@@ -35,29 +40,31 @@ export class Lake {
   private readonly corner = new THREE.Vector4();
   private readonly flip = new THREE.Matrix4();
   private size = 0;
+  /** Đường ướt: mặt gương đặt ngang mặt đường thay vì mặt hồ, để vũng nước và mặt hồ dùng chung một ảnh soi. Hồ thấp hơn đường 1,4 m nên bóng cây trên hồ lệch đi chút ít, sóng gợn che mất. */
+  wet = false;
+  private cars = false;
 
   constructor(private readonly level: number, rings: [number, number][][], sky: THREE.Texture, fog: THREE.FogExp2) {
     // Hồ là mảng nước có diện tích lớn nhất nằm gần gốc tọa độ: chỉ cần hộp bao để biết có đang nhìn thấy hồ không.
     const lake = rings.filter((ring) => ring.some(([x, z]) => Math.hypot(x, z) < 120)).sort((a, b) => b.length - a.length)[0]!;
     for (const [x, z] of lake) this.box.expandByPoint(new THREE.Vector3(x, level, z));
-    this.flip.makeScale(1, -1, 1).setPosition(0, 2 * level, 0);
-    this.eye.layers.set(MIRRORED); this.eye.matrixAutoUpdate = false; this.eye.matrixWorldAutoUpdate = false;
+    this.eye.matrixAutoUpdate = false; this.eye.matrixWorldAutoUpdate = false;
     // Ảnh phản chiếu chứa màu đã qua tone mapping và sương, y như trên màn hình: cùng shader với lượt vẽ chính, và chân trời khớp màu.
     this.target.texture.colorSpace = THREE.SRGBColorSpace; (this.target as unknown as { isXRRenderTarget: boolean }).isXRRenderTarget = true;
     this.material = new THREE.ShaderMaterial({
       uniforms: {
         waves: { value: ripples() }, mirror: { value: this.target.texture }, mirrored: { value: 0 }, screen: { value: new THREE.Matrix4() }, sky: { value: sky }, sun: { value: SUN }, time: { value: 0 },
-        level: { value: level }, haze: { value: HAZE.clone().convertLinearToSRGB() }, density: { value: 0 },
+        level: { value: level }, haze: { value: HAZE_SCREEN }, density: { value: 0 }, tint: { value: new THREE.Vector3(1, 1, 1) }, gain: { value: 1 }, glint: { value: new THREE.Vector3(1, 0.95, 0.84) },
       },
       vertexShader: `
         uniform mat4 screen; varying vec3 vAt; varying vec4 vScreen;
         void main() { vec4 at = modelMatrix * vec4(position, 1.0); vAt = at.xyz; vScreen = screen * at; gl_Position = projectionMatrix * viewMatrix * at; }`,
       fragmentShader: `
-        uniform sampler2D waves, mirror, sky; uniform float mirrored, time, level, density; uniform vec3 sun, haze; varying vec3 vAt; varying vec4 vScreen;
+        uniform sampler2D waves, mirror, sky; uniform float mirrored, time, level, density, gain; uniform vec3 sun, haze, tint, glint; varying vec3 vAt; varying vec4 vScreen;
         vec2 slope(vec2 at) { return texture2D(waves, at).xy * 2.0 - 1.0; }
         vec3 skyAt(vec3 way) {
           vec3 code = textureLod(sky, vec2(atan(way.z, way.x) / 6.2831853 + 0.5, asin(clamp(way.y, 0.0, 1.0)) / 1.5707963), 0.0).rgb;
-          vec3 shown = linearToOutputTexel(vec4(toneMapping(4.0 * code * code), 1.0)).rgb;
+          vec3 shown = linearToOutputTexel(vec4(toneMapping(4.0 * gain * code * code), 1.0)).rgb;
           return mix(shown, haze, exp(-max(way.y, 0.0) * 13.0));
         }
         void main() {
@@ -83,10 +90,10 @@ export class Lake {
           // Nước Hồ Gươm xanh lục vì tảo; sông Hồng đục phù sa. Chỗ gợn sáng hơn vì tảo tán xạ nắng.
           float murk = slope(at / 63.0 + 0.3).x * 0.5 + slope(at.yx / 23.0).y * 0.3;
           vec3 body = lake ? mix(vec3(0.255, 0.360, 0.290), vec3(0.345, 0.455, 0.365), 0.5 + murk * 0.6) : vec3(0.545, 0.455, 0.365);
-          body *= 1.0 + (tilt.x * 1.1 + tilt.y * 0.8) / (1.0 + far * 0.01);
+          body *= tint * (1.0 + (tilt.x * 1.1 + tilt.y * 0.8) / (1.0 + far * 0.01));
           vec3 color = mix(body, back, shine);
           // Nắng lấp lánh trên sườn sóng quay về phía mặt trời.
-          float spark = pow(max(dot(reflect(-toEye, normalize(vec3(tilt.x * 2.2, 1.0, tilt.y * 2.2))), sun), 0.0), 220.0); color += vec3(1.0, 0.95, 0.84) * spark * 0.55;
+          float spark = pow(max(dot(reflect(-toEye, normalize(vec3(tilt.x * 2.2, 1.0, tilt.y * 2.2))), sun), 0.0), 220.0); color += glint * spark * 0.55;
           gl_FragColor = vec4(mix(color, haze, 1.0 - exp(-pow(density * far, 1.45))), 1.0);
         }`,
     });
@@ -95,20 +102,21 @@ export class Lake {
   private readonly fog: THREE.FogExp2;
 
   /** Cạnh cao của ảnh phản chiếu, 0 là tắt. */
-  apply(mirror: number): void { this.size = mirror; if (mirror) this.target.setSize(mirror * 2, mirror); }
+  apply(mirror: number, cars: boolean): void { this.size = mirror; this.cars = cars; if (mirror) this.target.setSize(mirror * 2, mirror); }
 
   /** Gọi ngay trước khi vẽ khung hình chính. `flat` chạy với true rồi false để cây hiện hết ở dạng ảnh phẳng trong lúc vẽ phản chiếu. */
-  update(dt: number, renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, flat: (on: boolean) => void): void {
+  update(dt: number, renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, flat: (on: boolean) => void, road: number): void {
     const u = this.material.uniforms, { eye, clip, corner } = this;
-    u.time!.value += dt; u.density!.value = this.fog.density; u.mirrored!.value = 0;
-    if (!this.size || !(camera instanceof THREE.PerspectiveCamera) || camera.position.y < this.level + 0.2 || this.box.distanceToPoint(camera.position) > RANGE) return;
+    u.time!.value += dt; u.density!.value = this.fog.density; u.mirrored!.value = 0; AMBIENT.uMirrored.value = 0; const { wet } = this, level = wet ? road : this.level;
+    if (!this.size || !(camera instanceof THREE.PerspectiveCamera) || camera.position.y < level + 0.2 || (!wet && this.box.distanceToPoint(camera.position) > RANGE) || (wet && camera.position.y > level + 40)) return;
     camera.updateMatrixWorld();
-    if (!this.frustum.setFromProjectionMatrix(this.matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)).intersectsBox(this.box)) return;
+    if (!wet && !this.frustum.setFromProjectionMatrix(this.matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)).intersectsBox(this.box)) return;
     // Camera soi gương: lật qua mặt nước, rồi lật trục y của chính nó để tam giác không bị ngược chiều.
+    this.flip.makeScale(1, -1, 1).setPosition(0, 2 * level, 0); eye.layers.set(MIRRORED); if (wet) { eye.layers.enable(WET_MIRRORED); if (this.cars) eye.layers.enable(CAR_MIRRORED); }
     eye.matrixWorld.multiplyMatrices(this.flip, camera.matrixWorld).multiply(this.matrix.makeScale(1, -1, 1)); eye.matrixWorldInverse.copy(eye.matrixWorld).invert();
     eye.projectionMatrix.copy(camera.projectionMatrix); eye.near = camera.near; eye.far = camera.far;
     // Mặt cắt gần trùng mặt nước, để vật dưới nước không lọt vào (Lengyel, "Oblique View Frustum").
-    clip.normal.set(0, 1, 0); clip.constant = -(this.level - SLACK); clip.applyMatrix4(eye.matrixWorldInverse);
+    clip.normal.set(0, 1, 0); clip.constant = -(level - SLACK); clip.applyMatrix4(eye.matrixWorldInverse);
     const p = eye.projectionMatrix.elements; corner.set((Math.sign(clip.normal.x) + p[8]!) / p[0]!, (Math.sign(clip.normal.y) + p[9]!) / p[5]!, -1, (1 + p[10]!) / p[14]!);
     const scale = 2 / (clip.normal.x * corner.x + clip.normal.y * corner.y + clip.normal.z * corner.z + clip.constant * corner.w);
     p[2] = clip.normal.x * scale; p[6] = clip.normal.y * scale; p[10] = clip.normal.z * scale + 1; p[14] = clip.constant * scale;
@@ -118,6 +126,6 @@ export class Lake {
     renderer.shadowMap.autoUpdate = false; scene.background = null; flat(true);
     renderer.setRenderTarget(this.target); renderer.clear(); renderer.render(scene, eye); renderer.setRenderTarget(null);
     renderer.shadowMap.autoUpdate = autoUpdate; scene.background = background; flat(false);
-    u.mirrored!.value = 1;
+    u.mirrored!.value = 1; if (wet) { AMBIENT.tMirror.value = this.target.texture; AMBIENT.uMirror.value.copy(u.screen!.value as THREE.Matrix4); AMBIENT.uMirrored.value = 1; }
   }
 }

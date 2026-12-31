@@ -74,6 +74,11 @@ export class CarView {
   private readonly turn = new THREE.Quaternion();
   private readonly one = new THREE.Vector3(1, 1, 1);
 
+  /** Đèn sau của xe luôn đỏ nhẹ khi bật đèn; `lamps` 0..1. Cụm đèn trước cũng sáng lên. */
+  lamps = 0;
+  /** Trời tối hẳn: khoang lái cần bù thêm sáng mới thấy vô lăng. */
+  dark = false;
+  private headlight: THREE.MeshStandardMaterial | null = null;
   private cabin: THREE.MeshStandardMaterial[] = [];
   /** Khối đơn giản đổ bóng thay cho cả xe, đội xe đối thủ dùng chung. */
   caster!: THREE.BufferGeometry;
@@ -123,6 +128,8 @@ export class CarView {
     const need = (name: string) => { const m = materials.get(name); if (!m) throw new Error(`Mô hình xe thiếu vật liệu "${name}"`); return m; };
     this.brakeLight = need("Brakelight");
     this.brakeLight.emissive.set("#ff1408");
+    // Chỉ xe thể thao có vật liệu riêng cho chóa đèn trước; hai xe kia gộp chung cả cụm đèn nên để đốm sáng lo.
+    this.headlight = materials.get("Headlight") ?? null; this.headlight?.emissive.set("#fff3df");
     this.reverseLight = need("Reverselight");
     this.reverseLight.emissive.set("#f4f6ff");
     this.dash = canvasTexture(1024, 256, () => undefined);
@@ -225,9 +232,9 @@ export class CarView {
       matrices.needsUpdate = true;
     }
     this.steering.quaternion.copy(this.steerRest).multiply(this.turn.setFromAxisAngle(Y, pose.steer * STEER_RATIO));
-    this.brakeLight.emissiveIntensity = state.braking ? 9 : 0.45;
+    this.brakeLight.emissiveIntensity = state.braking ? 9 : 0.45 + 1.6 * this.lamps; if (this.headlight) this.headlight.emissiveIntensity = 2.4 * this.lamps;
     this.reverseLight.emissiveIntensity = state.gear === "R" ? 5 : 0.06;
-    for (const material of this.cabin) material.envMapIntensity = state.inside ? CABIN_LIGHT : 1;
+    for (const material of this.cabin) material.envMapIntensity = state.inside ? CABIN_LIGHT * (this.dark ? 3.5 : 1) : 1;
     // Mỗi lần vẽ đồng hồ là một lần tải ảnh lên GPU: chỉ vẽ khi nhìn thấy, tối đa 20 lần mỗi giây.
     this.dashAge += dt;
     if (state.inside && this.dashAge > 0.05) { this.dashAge = 0; this.drawDash(state.kmh, state.rpm / spec.redline, state.gear); }

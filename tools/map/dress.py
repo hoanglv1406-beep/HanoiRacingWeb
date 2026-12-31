@@ -6,6 +6,7 @@ Cây, ghế, bồn hoa có trong OpenStreetMap thì dùng đúng vị trí; ph�
 from __future__ import annotations
 
 import json
+import sys
 from collections import Counter, defaultdict
 
 import numpy as np
@@ -190,6 +191,50 @@ class Planter:
         self.cells[(int(x // 5), int(y // 5))].append((x, y))
 
 
+def island_shore(island):
+    """Đá kè tự nhiên và cỏ nước quanh đảo Tháp Rùa: chỗ dày chỗ thưa, không phải khảo sát. Bộ số ngẫu nhiên riêng để cây chỗ khác không đổi."""
+    water_level = json.loads((PUBLIC / "manifest.json").read_text(encoding="utf-8"))["waterLevel"]
+    luck, rocks, reeds, edge, s = np.random.default_rng(77), [], [], island.exterior, 0.0
+    while s < edge.length:
+        a, b = edge.interpolate(s), edge.interpolate((s + 0.5) % edge.length); d = np.array([b.x - a.x, b.y - a.y]); d /= np.hypot(*d); n = np.array([d[1], -d[0]]); n = n if not island.contains(Point(a.x + n[0] * 0.3, a.y + n[1] * 0.3)) else -n
+        crowd = 0.5 + 0.5 * np.sin(s * 0.33) + 0.4 * np.sin(s * 0.9 + 2)  # đá mọc từng cụm
+        size = luck.uniform(0.22, 0.42) + max(crowd - 0.5, 0) * luck.uniform(0, 0.5); off = luck.uniform(-0.35, 0.3)
+        if luck.random() < 0.45 + 0.5 * crowd: rocks.append((a.x + n[0] * off, a.y + n[1] * off, water_level + 0.02 + luck.uniform(-0.1, 0.08), size, luck.uniform(0, 360)))
+        for _ in range(3):
+            q = np.array([a.x, a.y]) - n * abs(luck.normal(0.25, 0.5)) + d * luck.uniform(-0.4, 0.4)
+            if luck.random() < 0.95 - 0.45 * crowd: reeds.append((*q, water_level + 0.08, luck.uniform(0.8, 1.7), 4 + int(luck.integers(4))))
+        s += luck.uniform(0.35, 0.8)
+    print(f"bờ đảo: {len(rocks)} hòn đá, {len(reeds)} khóm cỏ nước")
+    return rocks, reeds
+
+
+def put_shore(tiles, rocks, reeds):
+    for x, y, z, size, kind in reeds: tiles[tile_key(x, y)].setdefault("flowers", []).append([*cm((x, z, -y, size)), kind])
+    for x, y, z, size, turn in rocks: tiles[tile_key(x, y)].setdefault("rocks", []).append([*cm((x, z, -y, size)), round(float(turn))])
+
+
+def island_trees(raised):
+    """Vài cây thấp và bụi quanh chân tháp, vị trí ước theo ảnh chụp, không phải khảo sát."""
+    return [(-21.2 + dx, -103.2 + dy, float(raised.at([(-21.2 + dx, -103.2 + dy)])[0]), tall, 40.0 * k, 0.0, kind) for k, (dx, dy, tall, kind) in enumerate(ISLAND_TREES)]
+
+
+def only_island():
+    """`dress.py dao`: chỉ dựng lại cây, đá, cỏ trên đảo Tháp Rùa, mọi thứ khác trong dress.json giữ nguyên từng con số."""
+    from PIL import Image
+    water = unary_union([g for props, g in load_layer("surfaces") if props["layer"] == "water"])
+    island = next(Polygon(r) for p in shapely.get_parts(water) for r in p.interiors if Polygon(r).contains(Point(-21.2, -103.2)))
+    path = PUBLIC / "dress.json"; data = json.loads(path.read_text(encoding="utf-8")); tiles = data["tiles"]
+    for tile in tiles.values():
+        tile.pop("rocks", None); near = island.buffer(3)
+        if "flowers" in tile: tile["flowers"] = [f for f in tile["flowers"] if f[4] < 4]
+        if "trees" in tile: tile["trees"] = [t for t in tile["trees"] if not near.contains(Point(t[0] / 100, -t[2] / 100))]
+    for x, y, z, height, heading, lean, kind in island_trees(Ground("sidewalk", "ground")): tiles[tile_key(x, y)]["trees"].append([*cm((x, z, -y, height)), round(float(heading)) % 360, round(float(lean)), kind])
+    put_shore(tiles, *island_shore(island)); path.write_text(json.dumps(data, separators=(",", ":")), encoding="utf-8")
+    file = ROOT / "public" / "look" / "lawn.png"; lawn = np.array(Image.open(file).convert("L")); left, top, wide, high = data["lawn"]
+    gx, gy = np.meshgrid(np.arange(left, left + wide) + 0.5, -(np.arange(top, top + high) + 0.5)); lawn[shapely.contains_xy(island.buffer(3), gx, gy)] = 0; lawn[shapely.contains_xy(island.buffer(-1.5), gx, gy)] = 255
+    Image.fromarray(lawn).convert("1").save(file, optimize=True)
+
+
 def main():
     layers = defaultdict(list)
     for props, g in load_layer("surfaces"):
@@ -294,9 +339,10 @@ def main():
             tree(x, y, "trong vườn hoa", 9.5, road=2.5, wall=2.5)
     print("cây", dict(count), "bỏ", dict(plan.why))
 
-    # Đảo Tháp Rùa: vài cây thấp và bụi quanh chân tháp, vị trí ước theo ảnh chụp, không phải khảo sát.
     count["đảo Tháp Rùa"] = len(ISLAND_TREES)
-    small = [(-21.2 + dx, -103.2 + dy, float(raised.at([(-21.2 + dx, -103.2 + dy)])[0]), tall, 40.0 * k, 0.0, kind) for k, (dx, dy, tall, kind) in enumerate(ISLAND_TREES)]
+    small = island_trees(raised)
+
+    rocks, reeds = island_shore(island)
 
     # ---- cột đèn: [x, z, y, hướng, loại]; ghế: [x, z, y, hướng]
     lamps, benches = [], []
@@ -370,10 +416,11 @@ def main():
         tiles[tile_key(x, y)]["benches"].append([*cm((x, z, -y)), round(float(heading)) % 360])
     for x, y, z, size, kind in flowers:
         tiles[tile_key(x, y)]["flowers"].append([*cm((x, z, -y, size)), kind])
+    put_shore(tiles, rocks, reeds)
     # Bản đồ cỏ: 1 điểm ảnh một mét vuông, để game tự rải khóm cỏ quanh xe.
     from PIL import Image
     x0, y0, x1, y1 = [int(v) for v in (*np.floor(region().bounds[:2]), *np.ceil(region().bounds[2:]))]
-    lawn = green.union(island.buffer(-5)).difference(unary_union([b.buffer(0.2) for b in beds])).difference(layer["path"]).buffer(-0.35); shapely.prepare(lawn)
+    lawn = green.union(island.buffer(-1.2)).difference(unary_union([b.buffer(0.2) for b in beds])).difference(layer["path"]).buffer(-0.35); shapely.prepare(lawn)
     gx, gy = np.meshgrid(np.arange(x0, x1) + 0.5, np.arange(y1, y0, -1) - 0.5)
     Image.fromarray((shapely.contains_xy(lawn, gx, gy) * 255).astype(np.uint8)).convert("1").save(ROOT / "public" / "look" / "lawn.png", optimize=True)
     path = PUBLIC / "dress.json"
@@ -395,4 +442,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    only_island() if "dao" in sys.argv else main()

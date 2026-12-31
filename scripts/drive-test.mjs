@@ -171,7 +171,8 @@ async function impacts(page) {
   await page.keyboard.press("KeyO"); await page.keyboard.press("KeyO"); // đánh thức âm thanh
   const wall = crash(1300, -Math.PI / 3, 60, 1300); await wait(700 + 480); await page.screenshot({ path: `${OUT}/dam-nha${TAG}.png` });
   const hard = await wall; check("Đâm nhà: ghi nhận va, có tia lửa, camera rung, mất tốc độ", hard.hits > 0 && hard.particles > 5 && hard.shake > 0.02 && hard.lowest < 25, text(hard));
-  const climb = crash(100, -Math.PI / 3, 50, 1500); await wait(700 + 620); await page.screenshot({ path: `${OUT}/via-he${TAG}.png` });
+  // Mét 148: vỉa hè trống 11 m, không gốc cây nào để đâm nhầm.
+  const climb = crash(148, -Math.PI / 3, 50, 1500); await wait(700 + 620); await page.screenshot({ path: `${OUT}/via-he${TAG}.png` });
   const kerb = await climb; check("Leo vỉa hè: có bụi, xe nhấc lên, camera rung nhẹ hơn đâm nhà", kerb.hits > 0 && kerb.particles > 2 && kerb.rise > 0.1 && kerb.shake < hard.shake, text(kerb));
   await page.evaluate(() => { const row = [...document.querySelectorAll("#tune label")].find((l) => l.dataset.key === "shake").querySelector("input"); if (row.type === "checkbox") row.checked = false; else row.value = 0; row.dispatchEvent(new Event("input", { bubbles: true })); });
   const calm = await crash(1300, -Math.PI / 3, 60, 1300); check("Tắt rung camera có tác dụng", calm.hits > 0 && calm.shake < hard.shake * 0.7, text(calm));
@@ -253,7 +254,7 @@ async function laps(page) {
 
 mkdirSync(OUT, { recursive: true });
 try {
-  server = await preview({ preview: { port: 5195 }, logLevel: "warn" });
+  server = await preview({ preview: { port: 5195 }, build: { outDir: process.env.DIST ?? "dist" }, logLevel: "warn" });
   const opened = await openChrome("fullscreen", { protocolTimeout: 300000 }), { page } = opened; browser = opened.browser;
   page.on("console", (m) => { if (["error", "warn"].includes(m.type())) problems.push(`${m.type()}: ${m.text()}`); });
   page.on("pageerror", (e) => problems.push(`pageerror: ${e.message}`));

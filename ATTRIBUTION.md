@@ -30,13 +30,15 @@ Tất cả lấy từ [Poly Haven](https://polyhaven.com), giấy phép [CC0](ht
 | Bản gốc | Dùng để | Đã sửa |
 | --- | --- | --- |
 | [Kloofendal 48d Partly Cloudy (Pure Sky)](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky), Greg Zaal | Bầu trời, ánh sáng tán xạ, ảnh phản chiếu trên xe và mặt hồ | Xoay theo hướng nắng của game, giảm màu, thêm mù chân trời (`tools/look/sky.py`) |
+| [Qwantani Sunset (Pure Sky)](https://polyhaven.com/a/qwantani_sunset_puresky), Greg Zaal, Jarod Guest | Bầu trời hoàng hôn | Xoay theo hướng nắng, nhuộm mù chân trời cam (`tools/look/sky.py`) |
+| [Kloofendal Overcast (Pure Sky)](https://polyhaven.com/a/kloofendal_overcast_puresky), Greg Zaal | Bầu trời mưa phùn; cũng lớp mây này nhuộm tối làm trời đêm | Giảm màu, thêm mù; bản đêm tự tính quầng sáng thành phố |
 | [Asphalt 04](https://polyhaven.com/a/asphalt_04), Jenelle van Heerden, Sergej Majboroda | Mặt nhựa đường, 4,04 m một ô như ngoài đời | Khử vùng sáng tối lớn, trộn hai góc để không lộ lặp |
 | [Aerial Asphalt 01](https://polyhaven.com/a/aerial_asphalt_01), Rob Tuytel | Mảng loang lổ cỡ 30 m trên mặt đường | Chỉ lấy độ sáng |
 | [Granite Tile 04](https://polyhaven.com/a/granite_tile_04), Amal Kumar | Vỉa hè lát gạch 40 x 40 cm | Khử màu nâu, đậm nhạt từng viên |
 | [Leafy Grass](https://polyhaven.com/a/leafy_grass), Charlotte Baglioni | Thảm cỏ | Đổi màu |
 | [Japanese Camphor Bark](https://polyhaven.com/a/japanese_camphor_bark), Charlotte Baglioni | Vỏ cây | Khử màu |
 
-Nắp cống, hố thu nước, vết vá, vết dầu, vệt lốp, vết nứt do `tools/look/surfaces.py` tự vẽ. Khóm lá do `tools/look/leaves.py` tự vẽ từng chiếc, thân và dáng cây do `src/world/treeShapes.ts` dựng. Khóm cỏ, khóm hoa do `tools/look/plants.py` tự vẽ. Cột đèn, ghế đá do `src/world/streetProps.ts` tự dựng.
+Nắp cống, hố thu nước, vết vá, vết dầu, vệt lốp, vết nứt do `tools/look/surfaces.py` tự vẽ. Khóm lá do `tools/look/leaves.py` tự vẽ từng chiếc, thân và dáng cây do `src/world/treeShapes.ts` dựng. Khóm cỏ, khóm hoa do `tools/look/plants.py` tự vẽ. Cột đèn, ghế đá do `src/world/streetProps.ts` tự dựng. Xe máy, xe đạp, xe đẩy, bàn ghế, chậu cây, rào, khán giả do `src/world/streetShapes.ts` tự dựng. Bên trong cửa hàng do `scripts/build-shops.mjs` tự vẽ. Mưa, giọt nước, cần gạt, quầng đèn tính trong shader.
 
 ## Âm thanh
 Tiếng va, quẹt, lốp rít được tổng hợp trong `src/view/carAudio.ts`, không dùng file của ai.

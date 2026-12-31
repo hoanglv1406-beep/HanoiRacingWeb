@@ -31,9 +31,9 @@ export class TimeTrial {
   private wait = COUNTDOWN;
   private shown = COUNTDOWN + 1;
 
-  constructor(readonly track: Track, private readonly store: Store, readonly car: string, /** Xe còn đúng thông số gốc không. */ private readonly stock: () => boolean) {
+  constructor(readonly track: Track, private readonly store: Store, readonly car: string, /** Xe còn đúng thông số gốc không. */ private readonly stock: () => boolean, /** Đường ướt có kỷ lục và bóng mờ riêng. */ readonly wet = false) {
     this.tracker = new LapTracker(track);
-    this.best = loadRecord(store, car, track.gates.length);
+    this.best = loadRecord(store, car, track.gates.length, wet);
   }
 
   /** Chỗ đứng khi xuất phát. */
@@ -86,7 +86,7 @@ export class TimeTrial {
     if (record) {
       const now = new Date(), two = (n: number) => String(n).padStart(2, "0");
       this.best = { time: result.time, splits: result.splits, date: `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`, ghost: recorder.finish(result.time - result.penalty) };
-      this.unsaved = !saveRecord(this.store, this.car, this.best);
+      this.unsaved = !saveRecord(this.store, this.car, this.best, this.wet);
     }
     recorder.restart(); this.tuned = false;
   }

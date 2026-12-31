@@ -17,7 +17,7 @@ const APART = 1.25;
 
 const G = 9.81;
 /** Sức của xe khi chạy hết mức (m/s²): ôm cua và phanh. Khớp với số đo trong tests/cars.test.ts. */
-export const limits = (spec: CarSpec) => ({ grip: G * Math.min(spec.frontGrip, spec.rearGrip), brake: 0.94 * G * spec.traction });
+export const limits = (spec: CarSpec, surface = 1) => ({ grip: G * surface * Math.min(spec.frontGrip, spec.rearGrip), brake: 0.94 * G * surface * spec.traction });
 export interface Pace { /** Gia tốc ngang và gia tốc phanh dám dùng (m/s²), tốc độ trần (m/s). */ grip: number; brake: number; top: number }
 
 /** Phần sức phanh còn dùng được khi đã dùng `used` (0..1) sức bám để ôm cua. Phanh làm nhẹ đuôi nên phải chừa nhiều hơn vòng tròn ma sát lý thuyết. */
@@ -52,7 +52,7 @@ export class RacingLine {
   private readonly beside = new Map<number, RacingLine>();
 
   /** `half`: 0 là được dùng cả đường; 1 chỉ dùng nửa trái, -1 chỉ dùng nửa phải (để hai xe chạy song song qua cua mà không giẫm chân nhau). */
-  constructor(readonly track: Track, readonly spec: CarSpec, half: 0 | 1 | -1 = 0) {
+  constructor(readonly track: Track, readonly spec: CarSpec, half: 0 | 1 | -1 = 0, /** Độ bám của mặt đường, xem Vehicle.surface. */ readonly surface = 1) {
     this.step = track.length / COUNT;
     this.measure();
     if (half !== 0) for (let i = 0; i < COUNT; i += 1) {
@@ -61,13 +61,13 @@ export class RacingLine {
     }
     this.straighten();
     for (let i = 0; i < COUNT; i += 1) this.curve[i] = this.bend(i, SPAN, this.x, this.z);
-    this.speed = this.profile({ ...limits(spec), top: 90 });
+    this.speed = this.profile({ ...limits(spec, surface), top: 90 });
   }
 
   /** Đường chạy tốt nhất khi chỉ còn nửa trái (1) hoặc nửa phải (-1) của đường. Tính một lần rồi giữ lại. */
   lane(half: 1 | -1): RacingLine {
     let lane = this.beside.get(half);
-    if (!lane) this.beside.set(half, lane = new RacingLine(this.track, this.spec, half));
+    if (!lane) this.beside.set(half, lane = new RacingLine(this.track, this.spec, half, this.surface));
     return lane;
   }
 

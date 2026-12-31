@@ -1,14 +1,15 @@
 import * as THREE from "three";
 import type { KTX2Loader } from "three/examples/jsm/loaders/KTX2Loader.js";
+import { SHOP } from "./shops";
 import { patch, STONE } from "./surfaces";
 
-export type HouseTextures = Record<"facade_c" | "facade_n" | "kit_c", THREE.Texture>;
+export type HouseTextures = Record<"facade_c" | "facade_n" | "kit_c" | "shop_c", THREE.Texture>;
 /** public/map/houses.json, xem tools/map/houses.py: [x, y, z, góc xoay] và dây [đầu, cuối, độ chùng]. */
 export interface HouseFile { ac: number[][]; tanks: number[][]; wires: number[][] }
 
 export async function loadHouseTextures(loader: KTX2Loader, base: string): Promise<HouseTextures> {
   const out = {} as HouseTextures;
-  for (const name of ["facade_c", "facade_n", "kit_c"] as const) { out[name] = await loader.loadAsync(`${base}look/${name}.ktx2`); out[name].minFilter = THREE.LinearMipmapLinearFilter; out[name].anisotropy = 8; }
+  for (const name of ["facade_c", "facade_n", "kit_c", "shop_c"] as const) { out[name] = await loader.loadAsync(`${base}look/${name}.ktx2`); out[name].minFilter = THREE.LinearMipmapLinearFilter; out[name].anisotropy = 8; }
   return out;
 }
 
@@ -31,6 +32,13 @@ const WALL = `${STONE}
     float seen = 1.0 - smoothstep(0.25, 0.8, fwidth(at.x) / 0.2), w = at.x / 0.2 * 6.2832; bump = normalize(bump + along * cos(w) * 0.5 * seen);
     float rust = smoothstep(0.55, 0.8, texture2D(tMacro, vec2(at.x / 3.1, at.y / 23.0)).g); return mix(vec3(1.0 + 0.12 * sin(w) * seen), vec3(0.75, 0.48, 0.34), rust * 0.6);
   }
+  /** Mái bằng láng xi măng: mỗi nhà lấy một góc xoay và một chỗ khác nhau của ảnh nhiễu, trộn hai cỡ không chia hết cho nhau, hạt mịn tan dần khi nhìn từ cao. */
+  vec3 flatRoofTone(vec2 at, float own) {
+    float a = own * 2.399, c = cos(a), s = sin(a); vec2 q = mat2(c, -s, s, c) * at + own * vec2(17.3, 9.1);
+    vec3 big = textureLod(tMacro, q / 47.0, 1.0).rgb, mid = texture2D(tMacro, q.yx / 19.7 + 0.31).rgb; float close = 1.0 - smoothstep(0.02, 0.12, fwidth(at.x) + fwidth(at.y));
+    float stain = smoothstep(0.42, 0.78, big.g * 0.6 + mid.r * 0.4); vec3 fine = texture2D(tMacro, q / 1.9).rgb;
+    return vec3((0.86 + 0.22 * fract(own * 0.137)) * mix(1.0, 0.72, stain) * (1.0 + (fine.b - 0.5) * 0.34 * close));
+  }
   vec3 alongOf(vec3 n) { vec3 t = cross(vec3(0.0, 1.0, 0.0), n); return dot(t, t) > 0.001 ? normalize(t) : vec3(1.0, 0.0, 0.0); }
 `;
 
@@ -40,16 +48,16 @@ const WALL = `${STONE}
  */
 export function createHouseMaterial(t: HouseTextures, macro: THREE.Texture): THREE.MeshStandardMaterial {
   return patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 }), "nhà", macro, {
-    uniforms: { tFacade: t.facade_c, tFacadeN: t.facade_n },
+    uniforms: { tFacade: t.facade_c, tFacadeN: t.facade_n, tShop: t.shop_c },
     vertexHead: "attribute vec2 uv1; attribute vec4 _cell, _size; varying vec2 vWall; flat varying vec2 vSpan; flat varying vec4 vCell, vSize; varying float vWeather;",
     vertexBody: "vWall = uv; vSpan = uv1; vCell = _cell; vSize = _size; vWeather = color.a;",
-    head: `uniform sampler2D tFacade, tFacadeN; varying vec2 vWall; flat varying vec2 vSpan; flat varying vec4 vCell, vSize; varying float vWeather;${WALL}`,
+    head: `uniform sampler2D tFacade, tFacadeN; varying vec2 vWall; flat varying vec2 vSpan; flat varying vec4 vCell, vSize; varying float vWeather;${WALL}${SHOP}`,
     body: `
       diffuseColor.a = 1.0;
       vec2 across = dFdx(vWall), down = dFdy(vWall); vec3 along = alongOf(facing);
       if (facing.y > 0.2 || facing.y < -0.5) {
         vec3 tone = vec3(1.0);
-        if (vCell.x > 254.5) tone = stoneTone(vPlace.xz) * mix(1.0, 0.62, smoothstep(0.45, 0.75, texture2D(tMacro, vPlace.xz / 7.0).g));
+        if (vCell.x > 254.5) tone = flatRoofTone(vPlace.xz, vSize.w);
         else if (vCell.x > 253.5) { tone = tileTone(vWall, bump, along); tone *= 1.0 - 0.35 * vWeather * smoothstep(0.4, 0.7, texture2D(tMacro, vPlace.xz / 6.0).g); }
         else { tone = sheetTone(vWall, bump, along); rough = 0.55; }
         diffuseColor.rgb *= tone;
@@ -67,7 +75,12 @@ export function createHouseMaterial(t: HouseTextures, macro: THREE.Texture): THR
           if (cell > 59.5 && cell < 60.5 && bays > 2.5 && i != floor(bays * 0.5)) cell = 6.0; // sảnh cơ quan: một cửa ra vào, hai bên là vách kính
           bool wide = cell > 31.5 && cell < 57.5 && cell != 34.0 || cell == 60.0;
           float natural = upper ? 3.0 : 3.6, scale = wide ? bay : min(natural, bay), u = (fract(x) - 0.5) * bay / scale + 0.5;
-          if (i >= 0.0 && i < bays && u > 0.0 && u < 1.0) {
+          if (cell > 51.5 && cell < 52.5 && i >= 0.0 && i < bays && u > 0.06 && u < 0.94 && w.y < 2.75) {
+            // Cửa hàng: phòng có chiều sâu. Nhà sát đường đua có biển thì cửa hàng khớp biển nằm ở node kit, đè lên chỗ này.
+            float own = hash21(vec2(i * 7.0 + vSize.w, vSize.w * 0.37)), room = scale * 0.88; vec2 p = vec2((u - 0.06) * scale, w.y), size = vec2(room, 2.75), front = shopFrame(p, size, 0.0); vec3 look = vPlace - cameraPosition;
+            vec3 inside = shopRoom(floor(own * 8.0), p, room, normalize(vec3(dot(look, along), look.y, -dot(look, facing))), across, down);
+            diffuseColor.rgb = mix(vec3(0.03), vec3(0.10, 0.105, 0.11), front.x); glow = inside * uShop * (1.0 - front.x); shine = front.y * (1.0 - front.x) * 0.5; rough = mix(0.6, 0.08, front.y);
+          } else if (i >= 0.0 && i < bays && u > 0.0 && u < 1.0) {
             float own = hash21(vec2(i * 7.0 + vSize.w, level * 13.0 + vSize.w * 0.37)), id = cell + step(0.5, own);
             vec2 size = vec2(scale, -tall) * 8.0, gx = across / size, gy = down / size;
             float lod = clamp(log2(max(min(length(gx), length(gy)), 1e-6) * 2048.0), 0.0, 7.0), pad = 0.5 * exp2(lod) / 256.0;
@@ -80,6 +93,8 @@ export function createHouseMaterial(t: HouseTextures, macro: THREE.Texture): THR
             vec2 lean = (shape.rg * 2.0 - 1.0) * (1.0 - smoothstep(90.0, 150.0, far)) * min(1.0, skin.a * 4.0);
             bump = normalize(facing + along * lean.x * 0.9 + vec3(0.0, lean.y * 0.9, 0.0));
             rough = mix(rough, mix(shape.b, 0.12, shape.a), skin.a); shine = shape.a * skin.a;
+            // Đêm: một phần cửa sổ sáng đèn, nhà vàng nhà trắng, có nhà kéo rèm.
+            if (uNight > 0.0 && upper) { float lit = hash21(vec2(own * 91.0, shift * 53.0)); if (lit < 0.44 * uNight) glow = mix(vec3(1.0, 0.60, 0.27), vec3(0.90, 0.92, 0.86), step(0.72, shift)) * shine * (0.25 + 0.75 * fract(lit * 37.0)) * smoothstep(0.0, 0.5, uNight) * (0.65 + 0.35 * y) * 1.9; }
           }
         }
       }` });
@@ -88,18 +103,25 @@ export function createHouseMaterial(t: HouseTextures, macro: THREE.Texture): THR
 /** Chi tiết nhô ra và công trình riêng: một chất liệu, kiểu bề mặt nằm trong alpha của màu đỉnh (tools/map/kit.py). */
 export function createKitMaterial(t: HouseTextures, macro: THREE.Texture): THREE.MeshStandardMaterial {
   return patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, alphaToCoverage: true }), "chi tiết nhà", macro, {
-    uniforms: { tKit: t.kit_c, tFacade: t.facade_c },
+    uniforms: { tKit: t.kit_c, tFacade: t.facade_c, tShop: t.shop_c },
     vertexHead: "varying vec2 vPiece; flat varying float vKind;", vertexBody: "vPiece = uv; vKind = floor(color.a * 255.0 / 16.0);",
-    head: `uniform sampler2D tKit, tFacade; varying vec2 vPiece; flat varying float vKind;${WALL}`,
+    head: `uniform sampler2D tKit, tFacade; varying vec2 vPiece; flat varying float vKind;${WALL}${SHOP}`,
     body: `
       diffuseColor.a = 1.0; vec3 along = alongOf(facing); vec2 at = abs(facing.y) > 0.6 ? vPlace.xz : vec2(dot(vPlace.xz, along.xz), vPlace.y);
       vec4 sheet = texture2D(tKit, vPiece);
-      if (vKind == 1.0) { float a = sheet.a; a = clamp((a - 0.5) / max(fwidth(a), 0.0001) + 0.5, 0.0, 1.0); if (a < 0.05) discard; diffuseColor = vec4(diffuseColor.rgb * sheet.rgb, a); rough = 0.6; }
+      if (vKind == 1.0) { float a = sheet.a; a = clamp((a - 0.5) / max(fwidth(a), 0.0001) + 0.5, 0.0, 1.0); if (a < 0.05) discard; diffuseColor = vec4(diffuseColor.rgb * sheet.rgb, a); rough = 0.6; // Biển hiệu sáng đèn; lan can, bạt che nằm ở phần dưới của bảng.
+        if (uNight > 0.0 && vPiece.y < 0.8125) glow = diffuseColor.rgb * smoothstep(0.1, 0.8, uNight) * 1.7; }
       else if (vKind == 0.0) diffuseColor.rgb *= wallTone(at, 9.0, 1.2, 0.55);
       else if (vKind == 2.0) diffuseColor.rgb *= tileTone(vPiece, bump, along) * stoneTone(at);
       else if (vKind == 3.0) { diffuseColor.rgb *= sheetTone(vPiece, bump, along); rough = 0.5; }
       else if (vKind == 4.0) { diffuseColor.rgb *= stoneTone(at) * mix(1.0, 0.55, smoothstep(0.42, 0.72, texture2D(tMacro, vec2(at.x / 3.3, at.y / 19.0)).g)); }
       else if (vKind == 9.0) { vec4 door = texture2D(tFacade, vPiece); diffuseColor.rgb = mix(diffuseColor.rgb * wallTone(at, 9.0, 1.4, 0.35), door.rgb, door.a); shine = door.a * smoothstep(0.13, 0.04, dot(door.rgb, vec3(0.3333))); rough = mix(0.85, 0.15, shine); }
+      else if (vKind == 10.0) {
+        // Cửa hàng khớp biển hiệu: màu đỉnh chở kiểu, bề ngang, cửa mở hay kính (tools/map/houses.py); uv tính bằng mét.
+        vec3 code = floor(vColor.rgb * 255.0 + 0.5); vec2 size = vec2(code.y / 40.0, 2.75), front = shopFrame(vPiece, size, code.z); vec3 look = vPlace - cameraPosition;
+        vec3 inside = shopRoom(code.x, vPiece, size.x, normalize(vec3(dot(look, along), look.y, -dot(look, facing))), dFdx(vPiece), dFdy(vPiece));
+        diffuseColor.rgb = mix(vec3(0.03), vec3(0.10, 0.105, 0.11), front.x); glow = inside * uShop * (1.0 - front.x); shine = front.y * (1.0 - front.x) * 0.5; rough = mix(0.6, 0.08, front.y);
+      }
       else if (vKind == 6.0) { rough = 0.1; shine = 1.0; }
       else { diffuseColor.rgb *= 0.92 + 0.16 * texture2D(tMacro, at / 2.0).g; rough = 0.62; }` });
 }

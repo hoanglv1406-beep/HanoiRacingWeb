@@ -13,10 +13,10 @@ import { loadGround, loop, mapWorld, readMap } from "./harness";
 
 export const track = new Track(loop, readMap("roads.json"));
 const lines = new Map<string, RacingLine>();
-export const lineOf = (car: CarModel) => { let line = lines.get(car.id); if (!line) lines.set(car.id, line = new RacingLine(track, car.spec)); return line; };
+export const lineOf = (car: CarModel, surface = 1) => { const key = `${car.id} ${surface}`; let line = lines.get(key); if (!line) lines.set(key, line = new RacingLine(track, car.spec, 0, surface)); return line; };
 let ground: ((file: string) => GroundMesh) | null = null;
 
-export interface RaceOptions { level: Level; mixed?: boolean; mine?: string; seed: number; rivals?: number; seconds?: number;
+export interface RaceOptions { level: Level; mixed?: boolean; mine?: string; seed: number; rivals?: number; seconds?: number; /** Độ bám mặt đường, 1 là khô. */ surface?: number;
   /** Người lái xe người chơi. Bỏ trống thì máy lái cùng độ khó. */
   player?: (race: Race, t: number) => Controls;
   each?: (race: Race, t: number, world: RAPIER.World) => void }
@@ -40,16 +40,16 @@ class Odometer {
 export interface CarReport { name: string; trait: string; car: string; place: number; finish: number | null; laps: number[]; resets: number; mistakes: number; fine: number; walls: number; hits: number; hardest: number; /** Lâu nhất không nhích nổi 5 m (giây). */ still: number }
 
 /** Chạy một cuộc đua đủ 3 vòng. */
-export async function runRace({ level, mixed = false, mine = "sport", seed, rivals, seconds = 420, player, each }: RaceOptions) {
+export async function runRace({ level, mixed = false, mine = "sport", seed, rivals, seconds = 420, surface = 1, player, each }: RaceOptions) {
   await RAPIER.init();
   ground ??= await loadGround();
   const model = CARS.find((c) => c.id === mine)!, { world, car, streamer } = mapWorld(ground, model.spec);
-  new BarrierColliders(world, track);
+  car.surface = surface; new BarrierColliders(world, track);
   streamer.pin(track.grid.length ? Array.from({ length: Math.ceil(track.length / 20) }, (_, i) => { const [x, , z] = track.point(i * 20, 0); return { x, z }; }) : []);
   const [gx, , gz] = track.point(0, 0);
   for (let i = 0; i < 5000 && !(streamer.ready(gx, gz) && streamer.pinnedReady); i += 1) streamer.update(gx, gz);
   world.step();
-  const race = new Race(track, world, car, model, CARS, lineOf, { level, mixed, seed, ...(rivals === undefined ? {} : { rivals }) });
+  const race = new Race(track, world, car, model, CARS, (each) => lineOf(each, surface), { level, mixed, seed, ...(rivals === undefined ? {} : { rivals }) });
   if (!player) race.takeOver(level, undefined, seed + 55);
   const watch = new Map(race.racers.map((r) => [r, { odometer: new Odometer(r.sight.s === 0 ? 0 : r.car.current.position.x, r.car.current.position.z), total: 0, mark: 0, since: 0, still: 0, walls: 0, hits: 0, hardest: 0 }]));
   const crossed: Racer[] = [], up = new THREE.Vector3();

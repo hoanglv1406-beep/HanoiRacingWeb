@@ -18,11 +18,17 @@ import shapely
 from shapely import LineString, Point, STRtree
 
 from common import BUILD, PUBLIC, TILE, tile_of
-from kit import ATLAS, AWNINGS, BLADES, CAGE, FLAG, METAL, PLASTER, POTS, RAILS, SIGNS, SMOOTH, STONE, TILE as ROOF_TILE, Kit, frame, srgb, write_glb
+from kit import ATLAS, AWNINGS, BLADES, CAGE, FACADE, FLAG, METAL, PLASTER, POTS, RAILS, SIGNS, SHOPROOM, SMOOTH, STONE, TILE as ROOF_TILE, Kit, frame, srgb, write_glb
 from mesh import triangulate
 
 NEAR = 45.0        # nhà cách tim tuyến đua dưới chừng này có phần nhô ra
 REPLACED = {"w704153620"}  # khối góc Bưu điện: hình do monuments.py dựng, va chạm vẫn là khối này
+# Trong cửa hàng (scripts/build-shops.mjs): 0 cà phê, 1 quần áo, 2 tạp hóa, 3 phở, 4 kính mắt, 5 điện thoại, 6 quà lưu niệm, 7 hiệu thuốc.
+# Mỗi biển trong build-signs.mjs ứng với một kiểu; None là nghề không thuộc tám kiểu này nên cửa cuốn luôn đóng.
+_ = None
+SHOP_OF = [3, 0, 2, 7, 3, 1, _, _, 4, 3, _, 6, 1, 0, 4, _, 0, 6, 5, _, _, 1, 3, _, 2, 6, 4, 0, _, 6, 3, _, 7, 1, _, _, 6, 1, 0, 6]
+OPEN_FRONT = {0, 2, 3, 6}  # quán xá, tạp hóa: cửa mở toang; còn lại là cửa kính
+CLOSED = 0.2       # phần cửa hàng đang đóng cửa cuốn, ngoài các nghề không có kiểu
 KERB = 0.18        # nền nhà cao hơn mặt đất trung bình trước cửa
 # Ô trong bảng cửa (tools/look/facades.py), số chẵn; shader tự chọn biến thể lẻ.
 ALU, CAGED, BALCONY, MODERN, WOODEN, TRIPLE, SMALL, BLOCKS, SHUT, SHUT_BROWN, SHUT_TALL, SHUT_ARCH, FR, FR_ARCH, FR_DOOR, PANES, FINS, PANEL, RIBBON, SLOTS, G_BLUE, G_GREY, G_BRONZE, COMPOSITE, ROLL, ROLL_COLOR, SHOP, FOLD, PLANKS, ARCH_DOOR, ENTRANCE, BARRED = range(0, 64, 2)
@@ -297,7 +303,7 @@ WHITE, IRON, SLAB = srgb("#e4dfd2"), srgb("#3a3f42"), srgb("#c9c3b5")
 
 class Extras:
     def __init__(self):
-        self.ac, self.tanks, self.wires, self.signs, self.blades = [], [], [], 0, 0
+        self.ac, self.tanks, self.wires, self.signs, self.blades, self.shops, self.places = [], [], [], 0, 0, Counter(), []
 
 
 def edge_frames(b, w):
@@ -313,6 +319,25 @@ def railing(kit, at, u0, u1, depth, z, style, high=0.95):
         A, B = np.asarray(A), np.asarray(B); long = np.linalg.norm(B - A); n = max(1, int(np.ceil(long / 4))); up = np.array([0, 0, high])
         for k in range(n):
             p, q = A + (B - A) * k / n, A + (B - A) * (k + 1) / n; kit.quad(p, q, q + up, p + up, np.ones(3), ATLAS, Kit.atlas(RAILS[style], min(1, round(long / n / 4 * 16) / 16 or 0.0625)), both=True)
+
+
+def facade_uv(cell, y0=0.0, y1=1.0):
+    """uv bốn góc của một ô trong bảng cửa."""
+    u, v = cell % 8 / 8, cell // 8 / 8; e = 0.002; return [(u + e, v + 1 / 8 - y0 / 8 - e), (u + 1 / 8 - e, v + 1 / 8 - y0 / 8 - e), (u + 1 / 8 - e, v + (1 - y1) / 8 + e), (u + e, v + (1 - y1) / 8 + e)]
+
+
+def shop_door(b, kit, at, u, wide, high, kind, more, rng):
+    """Cửa của gian có biển hiệu: phòng bên trong đúng nghề, hoặc cửa cuốn đóng."""
+    wide = min(wide - 0.1, 3.9); high = min(high, 2.75)
+    if wide < 1.5 or high < 2.0: return
+    a, c, d = u - wide / 2, u + wide / 2, 0.03; face = [at(a, d, 0), at(c, d, 0), at(c, d, high), at(a, d, high)]
+    mid, out = at(u, 0.0, 0.0), at(u, 1.0, 0.0) - at(u, 0.0, 0.0); shut = kind is None or rng.random() < CLOSED
+    more.places.append([round(float(v), 3) for v in (mid[0], mid[1], out[0], out[1], wide)] + [-1 if shut else kind])
+    if shut: more.shops["đóng"] += 1; kit.quad(*face, srgb("#b9b5aa"), FACADE, facade_uv((ROLL if rng.random() < 0.6 else ROLL_COLOR) + int(rng.integers(2)), 0.0, 0.8))
+    else:
+        more.shops[kind] += 1; kit.quad(*face, np.array([kind, round(wide * 40), 1.0 if kind in OPEN_FRONT else 0.0]) / 255, SHOPROOM, [(0, 0), (wide, 0), (wide, high), (0, high)])
+        if kind in OPEN_FRONT:  # cửa cuốn kéo lên để lộ hộp cuốn
+            kit.box(at, a, c, 0.0, 0.2, high - 0.02, high + 0.22, srgb("#8d9194"), SMOOTH, skip="b")
 
 
 def decorate(b, w, kit, more, rng):
@@ -377,7 +402,7 @@ def decorate(b, w, kit, more, rng):
             if s is None: continue
             at, u = s
             if rng.random() < 0.82 and wide > 1.6:
-                d = low_balcony + 0.04 if low_balcony else 0.12; z = gh - 0.3 if low_balcony else (gh - high * 0.55 if count else crown - high - (0.46 if b["roof"] else 0.22)); cell = SIGNS[SIGN_ORDER[more.signs % len(SIGNS)]]; more.signs += 1
+                d = low_balcony + 0.04 if low_balcony else 0.12; z = gh - 0.3 if low_balcony else (gh - high * 0.55 if count else crown - high - (0.46 if b["roof"] else 0.22)); which = SIGN_ORDER[more.signs % len(SIGNS)]; cell = SIGNS[which]; more.signs += 1; shop_door(b, kit, at, u, wide, min(z - 0.12, gh - 0.45), SHOP_OF[which], more, np.random.default_rng(b["seed"] * 31 + more.signs))
                 kit.box(at, u - wide / 2, u + wide / 2, d, d + 0.1, z, z + high, IRON, SMOOTH, skip="fb"); kit.quad(at(u - wide / 2, d + 0.1, z), at(u + wide / 2, d + 0.1, z), at(u + wide / 2, d + 0.1, z + high), at(u - wide / 2, d + 0.1, z + high), np.ones(3), ATLAS, Kit.atlas(cell))
             if rng.random() < 0.55 and clear > 3 and not low_balcony:
                 z, out, half = gh * 0.79, rng.uniform(0.9, 1.35), lane / 2 - 0.08; a, c = at(u - half, 0.02, z), at(u + half, 0.02, z); drop = np.array([0, 0, -0.42]); o = at(0, out, 0) - at(0, 0, 0)
@@ -449,6 +474,9 @@ def main():
     (PUBLIC / "houses.json").write_text(json.dumps({"ac": more.ac, "tanks": more.tanks, "wires": more.wires}, separators=(",", ":")), encoding="utf-8", newline="\n")
     bare = [(b["id"], round(b["poly"].area), round(b["top"] - b["floor"], 1), [(round(w["long"], 1), w["kind"]) for w in b["walls"]]) for b in near if b["style"] != "stone" and not any(w["up"] or w["down"] for w in b["walls"])]
     print(f"[{time.perf_counter() - begin:5.1f}s] tam giác {dict(total)}; {len(near)} nhà cách tuyến dưới {NEAR:.0f} m, {len(fronts)} mặt tiền, {len(kits)} ô có phần nhô ra; {more.signs} biển, {more.blades} biển dọc, {len(more.ac)} cục nóng, {len(more.tanks)} bồn, {len(more.wires)} dây")
+    print("cửa hàng:", dict(more.shops))
+    # Cho tools/map/street.py bày xe máy, bàn ghế: [đông, bắc, hướng ra đường (đông, bắc), bề ngang, kiểu đang mở hoặc -1].
+    (BUILD / "shops.json").write_text(json.dumps(more.places), encoding="utf-8")
     print("kiểu nhà:", dict(Counter(b["style"] for b in mass)), "| sát tuyến:", dict(Counter(b["style"] for b in near)), "| mái dốc:", sum(b["roof"] is not None for b in mass))
     high = [b["sh"] for b in mass if b["count"]]; print(f"tầng trên cao {min(high):.2f} đến {max(high):.2f} m, tầng trệt {min(b['gh'] for b in mass if b['count'] and not b['raised']):.2f} đến {max(b['gh'] for b in mass if b['count']):.2f} m; nhà sát tuyến không có cửa nào: {bare}")
 
