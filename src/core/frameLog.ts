@@ -1,5 +1,5 @@
 /** Phần việc của một khung hình, để biết khung hình chậm là do đâu. */
-export const PARTS = ["physics", "ground", "effects", "view", "hud", "stream", "render"] as const;
+export const PARTS = ["physics", "ground", "audio", "effects", "view", "hud", "stream", "render"] as const;
 type Part = (typeof PARTS)[number];
 
 /** Ghi mỗi khung hình tốn bao lâu ở từng phần. Chỉ ghi khi bài đo bật lên, lúc chơi thì gần như không tốn gì. */

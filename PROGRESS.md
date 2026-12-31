@@ -32,6 +32,13 @@ Mục 1, lỗi hình (ảnh ở `artifacts/gd4/truoc-sau/5-*`, chụp lại bằ
 - Hai cổng ở hai đầu cầu Thê Húc: vết ố trong shader bị kéo dọc 6 lần, nay đều hai chiều; đá đổi từ xám lam sang xám ấm.
 - Sửa kèm: chọn lại đúng kiểu trời đang dùng làm lần đổi sau bị kẹt (`weather.ts`).
 
+Mục 2, âm thanh. **Chưa có ai nghe tiếng nào.** Mới kiểm tra bằng số; trang `/nghe-thu.html` có 42 mục để người dùng duyệt.
+- Máy: mỗi xe 6 mức vòng tua x 2 (đạp ga, nhả ga), tự tổng hợp từ từng nhịp nổ qua ống xả (thể thao 8 máy, sedan 4 máy, SUV 6 máy). Mọi lớp chung một nguồn vòng tua nên trộn không bị phách (xem phổ trong `artifacts/gd5/am-thanh`). Có tiếng sang số riêng từng xe.
+- Xe AI: 3 xe gần nhất, theo vị trí, khoảng cách, hiệu ứng Doppler. Lốp rít, đường ướt, gió, va chạm, vỉa hè, phố, chim, côn trùng, mưa, khán giả, nhạc menu. Trong xe tiếng đục hơn: độ sáng 357 Hz so với 819 Hz ngoài xe.
+- Âm lượng riêng: tổng, động cơ, hiệu ứng, nhạc; nút tắt nhạc.
+- Số đo: tổng 2,16 MB; 6 xe cùng chạy đỉnh 0,83, húc liên tục đỉnh 0,91, không chạm trần; không có tiếng "tách"; tốn 0,19 ms CPU mỗi khung.
+- `node scripts/fetch-sounds.mjs`, `tools/audio/build.py`, `tools/audio/check.py`, `node scripts/sound-test.mjs`. Bàn trộn ở `src/audio/mixer.ts`.
+
 ## GĐ4 phần C: nhật ký từng mục
 Đo như phần B: 6 xe thể thao, 20 giây, mức Vừa, 1080p. Ảnh thử ở `artifacts/gd4c/`.
 
@@ -271,7 +278,7 @@ Cùng một cua bán kính 25 m: vào 40 km/h bám đúng đường (lệch 0 m,
 
 ### Mã nguồn xe
 - `src/vehicle/sportCar.ts`, `sedan.ts`, `suv.ts`: toàn bộ thông số từng xe, kiểu dữ liệu ở `carSpec.ts`. Bảng F2 sửa trực tiếp, bấm "Lưu" thì nhớ trong localStorage; bấm "Chép" rồi dán vào file để giữ vĩnh viễn.
-- `vehicle.ts`: Rapier chỉ dò tia bánh xe và tính giảm xóc (đã đặt ma sát của nó bằng 0); lực lốp tự tính theo từng bánh, đường cong bám ở `tires.ts`. Cú va được ghi vào `events`, `view/effects.ts`, `view/carAudio.ts`, `view/driveCamera.ts` đọc để làm hiệu ứng.
+- `vehicle.ts`: Rapier chỉ dò tia bánh xe và tính giảm xóc (đã đặt ma sát của nó bằng 0); lực lốp tự tính theo từng bánh, đường cong bám ở `tires.ts`. Cú va được ghi vào `events`, `view/effects.ts`, `audio/mixer.ts`, `view/driveCamera.ts` đọc để làm hiệu ứng.
 - `src/world/colliders.ts` và `tools/map/colliders.py`: mặt đường, vỉa hè, cầu lấy từ mesh GLB; nhà là 9.549 khối lồi; tường vô hình quanh hồ, sông, ao và mép map. Nạp ô trong 150 m, bỏ ô ngoài 200 m, dựng dần từng ít một mỗi bước.
 - `autopilot.ts`: tự lái theo `race_loop.json`, dùng lại cho AI ở GĐ3.
 - `scripts/build-car.mjs`: dựng mô hình xe từ bản gốc CC BY 4.0, gỡ logo.
@@ -333,4 +340,3 @@ Khoảng trống bằng 30 m nghĩa là tia đo chạy vào phố bên, không p
 ## Còn tồn đọng
 - Thiếu đê sông Hồng, chiều cao nhà là ước lượng: xem `DATA_GAPS.md`.
 - Biển số xe để trống; ảnh phản chiếu trên sơn là trời thật nhưng dãy nhà giả lập.
-- Âm thanh mới có tiếng va và lốp rít tạm thời, chưa có tiếng máy: GĐ5.

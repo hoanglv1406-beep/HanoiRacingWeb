@@ -8,7 +8,7 @@ import { preview } from "vite";
 import { openChrome } from "./browser.mjs";
 
 const args = process.argv.slice(2), trace = args.includes("trace"), cpu = args.includes("cpu"), quality = args.find((a) => ["low", "medium", "high"].includes(a)), rounds = Number(args.find((a) => /^\d+$/.test(a)) ?? 3), MS = 13000;
-const OUT = "artifacts/gd4", PARTS = ["physics", "ground", "effects", "view", "hud", "stream", "render"];
+const OUT = "artifacts/gd4", PARTS = ["physics", "ground", "audio", "effects", "view", "hud", "stream", "render"];
 const wait = (ms) => new Promise((done) => setTimeout(done, ms)), mean = (l) => l.reduce((a, b) => a + b, 0) / Math.max(l.length, 1);
 const problems = [], empty = [], report = { quality: quality ?? "mặc định", rounds: [] };
 mkdirSync(OUT, { recursive: true });
@@ -46,6 +46,7 @@ try {
   page.on("pageerror", (e) => problems.push(e.message));
   await page.goto(`http://localhost:5195/${quality ? `?hinh=${quality}` : ""}`, { waitUntil: "load" });
   await page.waitForFunction(() => document.querySelector("#loading.done"), { timeout: 40000 });
+  await page.keyboard.press("ArrowDown"); await page.keyboard.press("ArrowUp"); // mở loa như người chơi thật
   report.gpu = (await page.evaluate(() => window.__smoke.gpu)).vendor;
   const go = async (text) => { await page.evaluate((t) => [...document.querySelectorAll(".menu button")].find((el) => el.offsetParent && el.textContent.startsWith(t)).click(), text); await wait(250); };
   // Trang trống chỉ xóa màn hình: máy đang bận thì nó cũng khựng, và khung khựng đó không phải do game.

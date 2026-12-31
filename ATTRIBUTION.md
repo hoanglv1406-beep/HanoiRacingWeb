@@ -41,7 +41,24 @@ Tất cả lấy từ [Poly Haven](https://polyhaven.com), giấy phép [CC0](ht
 Nắp cống, hố thu nước, vết vá, vết dầu, vệt lốp, vết nứt do `tools/look/surfaces.py` tự vẽ. Khóm lá do `tools/look/leaves.py` tự vẽ từng chiếc, thân và dáng cây do `src/world/treeShapes.ts` dựng. Khóm cỏ, khóm hoa do `tools/look/plants.py` tự vẽ. Cột đèn, ghế đá do `src/world/streetProps.ts` tự dựng. Xe máy, xe đạp, xe đẩy, bàn ghế, chậu cây, rào, khán giả do `src/world/streetShapes.ts` tự dựng. Bên trong cửa hàng do `scripts/build-shops.mjs` tự vẽ. Mưa, giọt nước, cần gạt, quầng đèn tính trong shader.
 
 ## Âm thanh
-Tiếng va, quẹt, lốp rít được tổng hợp trong `src/view/carAudio.ts`, không dùng file của ai.
+Bản ghi của [BigSoundBank](https://bigsoundbank.com), tác giả Joseph Sardin, giấy phép [CC0 1.0](https://bigsoundbank.com/licenses.html) cho cả thư viện (đã đọc trang giấy phép ngày 31/12/2026). Đã lọc, cắt, trộn thành vòng lặp bằng `tools/audio/build.py`; tải lại bản gốc bằng `node scripts/fetch-sounds.mjs`.
+
+| Số | Nội dung | Dùng cho |
+|---|---|---|
+| 3030 | Ngã tư trước ga Saint-Lazare, Paris | tiếng phố xa, chỉ giữ dải trầm |
+| 3575 | Chim trong phố | chim ven hồ |
+| 1068 | Khoảng 50 con chim sẻ | chim ven hồ |
+| 3187 | Tiếng côn trùng | côn trùng ban đêm |
+| 1470 | Côn trùng ban đêm | côn trùng ban đêm |
+| 1290 | Mưa trên vũng nước | mưa |
+| 1293 | Mưa trên nóc xe | mưa nghe từ trong xe |
+| 0021 | 600 người vỗ tay | khán giả |
+| 0236, 0237 | Thiếu niên hò reo, vỗ tay | khán giả |
+| 2371 | Lốp rít | lốp rít |
+| 0971 | Đóng cửa xe | va chạm |
+| 1778 | Hai thanh thép rơi | va chạm |
+
+Tự tổng hợp trong `tools/audio/build.py`, không lấy của ai: tiếng máy ba xe, sang số, ống xả nổ, gió, lốp lăn, lốp trên đường ướt, quệt tường, leo vỉa hè, đếm ngược. Nhạc menu tự soạn, cũng dựng bằng file này.
 
 ## Phông chữ
 [Barlow Semi Condensed](https://github.com/jpt/barlow), © 2017 The Barlow Project Authors, giấy phép SIL Open Font License 1.1, lấy qua gói `@fontsource/barlow-semi-condensed`.

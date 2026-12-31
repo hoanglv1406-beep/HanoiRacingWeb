@@ -184,7 +184,7 @@ export class Menu {
   }
 
   private options(): HTMLElement {
-    const slider = (key: "volume" | "shake", label: string) => {
+    const slider = (key: "volume" | "engine" | "effects" | "music" | "shake", label: string) => {
       const input = make("input"), value = make("output");
       Object.assign(input, { type: "range", min: "0", max: "100", step: "5", value: String(Math.round(this.settings[key] * 100)) });
       const show = () => { value.textContent = `${input.value}%`; };
@@ -192,7 +192,8 @@ export class Menu {
       show(); input.dataset.key = key;
       return make("label", "slider", make("span", "", label), value, input);
     };
-    return make("section", "", make("h2", "", "Cài đặt"), slider("volume", "Âm lượng"), slider("shake", "Rung camera khi va chạm"),
+    return make("section", "", make("h2", "", "Cài đặt"), slider("volume", "Âm lượng tổng"), slider("engine", "Động cơ"), slider("effects", "Hiệu ứng, không khí"), slider("music", "Nhạc menu"),
+      this.choice("Nhạc", [{ text: "Bật", about: "Chỉ phát ở menu" }, { text: "Tắt", about: "Menu im lặng" }], () => Number(!this.settings.musicOn), (i) => { this.settings.musicOn = i === 0; }), slider("shake", "Rung camera khi va chạm"),
       this.choice("Đồ họa", QUALITIES.map(({ name, about }) => ({ text: name, about })), () => QUALITIES.findIndex(({ id }) => id === this.settings.quality), (i) => { this.settings.quality = QUALITIES[i]!.id; }), this.measure, make("footer", "", this.backButton()));
   }
 

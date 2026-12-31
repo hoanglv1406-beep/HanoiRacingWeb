@@ -96,6 +96,8 @@ export class Vehicle {
   /** 1 khi đang kéo phanh tay, giảm dần về 0 sau khi nhả: bánh sau hồi bám từ từ. */
   handbrakeHold = 0;
   braking = false;
+  /** Chân ga mà máy đang nhận, 0..1; chỉ để làm tiếng máy. */
+  pedal = 0;
   /** Khi đứng yên bánh cách điểm gắn chừng này; chênh lệch với giá trị này là độ nén. */
   readonly restLength = [0, 0, 0, 0];
   private readonly controller: RAPIER.DynamicRayCastVehicleController;
@@ -216,7 +218,7 @@ export class Vehicle {
     let throttle = this.reversing ? input.brake : input.throttle;
     const brake = this.reversing ? input.throttle : input.brake;
     if (brake > 0.05) throttle = 0;
-    this.braking = brake > 0.05 || input.handbrake;
+    this.braking = brake > 0.05 || input.handbrake; this.pedal = throttle;
 
     this.updateSteer(dt, input.steer, speed);
     const rear = this.wheels[2]!, other = this.wheels[3]!;

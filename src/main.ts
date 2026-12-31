@@ -1,5 +1,7 @@
 import RAPIER from "@dimforge/rapier3d-compat";
 import * as THREE from "three";
+import { GameAudio } from "./audio/gameAudio";
+import type { Place, Scene as SoundScene } from "./audio/mixer";
 import { Bench } from "./core/bench";
 import { createFixedStep, STEP } from "./core/fixedStep";
 import { FrameLog } from "./core/frameLog";
@@ -26,7 +28,6 @@ import { CarView, leanBody } from "./vehicle/carView";
 import { DriverInput } from "./vehicle/driverInput";
 import { Fleet, type FleetCar } from "./vehicle/fleet";
 import { type Controls, Pose, Vehicle } from "./vehicle/vehicle";
-import { CarAudio } from "./view/carAudio";
 import { CarEffects } from "./view/effects";
 import { CarLights, type LitCar } from "./view/carLights";
 import { Rain } from "./view/rain";
@@ -107,7 +108,7 @@ export interface RaceState {
   mode: "menu" | GameMode; paused: boolean; screen: Screen | null; running: boolean;
   lap: number; next: number; gates: number; lapTime: number; wrongWay: boolean; offRoad: boolean; clean: boolean; best: number | null; ghost: boolean;
   /** Mọi sự kiện từ lúc vào đua hoặc chạy lại. */
-  events: (TrialEvent | Omit<MeetingEvent, "who">)[]; barriers: boolean; sound: string; /** Lưới GPU đang giữ, và lưới còn dùng trong cảnh. GPU giữ nhiều hơn là rò. */ geometries: number; alive: number; textures: number; programs: number;
+  events: (TrialEvent | Omit<MeetingEvent, "who">)[]; barriers: boolean; sound: string; /** Số xe đang được phát tiếng máy; lỗi tải tiếng nếu có. */ voices: number; soundProblem: string; /** Lưới GPU đang giữ, và lưới còn dùng trong cảnh. GPU giữ nhiều hơn là rò. */ geometries: number; alive: number; textures: number; programs: number;
   /** Đua với AI: từng xe theo thứ hạng, null nếu không đua. */
   race: { clock: number; done: boolean; bodies: number; cars: { name: string; car: string; you: boolean; place: number; progress: number; finish: number | null; fine: number; laps: number[]; resets: number; x: number; y: number; z: number; kmh: number }[] } | null;
 }
@@ -234,7 +235,7 @@ async function start(status: HTMLElement, help: HTMLElement, loading: HTMLElemen
   const hud = new Hud(document.body), raceHud = new RaceHud(document.body);
   const minimap = new Minimap(graph, water, track, manifest.bounds), corner2d = document.createElement("div"), street = document.createElement("div");
   corner2d.id = "place-map"; street.id = "street"; corner2d.append(minimap.canvas, street); document.body.append(corner2d);
-  const audio = new CarAudio();
+  const audio = new GameAudio(import.meta.env.BASE_URL);
   scene.add(effects.group);
   const chase = new DriveCamera(camera), pose = new Pose();
   car.surface = gripOf(settings.sky);
@@ -355,7 +356,7 @@ async function start(status: HTMLElement, help: HTMLElement, loading: HTMLElemen
   const resume = () => { paused = false; menu.hide(); input.settle(); };
   let quality = "";
   const applySettings = () => {
-    audio.level = settings.volume; chase.shakeLevel = settings.shake;
+    Object.assign(audio.volumes, { master: settings.volume, engine: settings.engine, effects: settings.effects, music: settings.music, musicOn: settings.musicOn }); chase.shakeLevel = settings.shake;
     if (weather.current !== settings.sky || weather.busy) weather.choose(settings.sky).then(() => CARS.forEach(lineOf)).catch((error: unknown) => { console.warn("Không tải được bầu trời, giữ kiểu trời cũ", error); settings.sky = weather.current; saveSettings(localStorage, settings); applySettings(); menu.use(model); });
     if (car.surface !== gripOf(settings.sky)) { car.surface = gripOf(settings.sky); const { s, travelled } = pilot; pilot = new Autopilot(loop, pilotFor(spec, car.surface)); pilot.s = s; pilot.travelled = travelled; }
     if (quality === settings.quality) return;
@@ -382,6 +383,7 @@ async function start(status: HTMLElement, help: HTMLElement, loading: HTMLElemen
     for (const event of trial.events) {
       if (event.kind === "return") { placeAt(event.spot); }
       if (event.kind === "count" || event.kind === "go") audio.beep(event.kind === "go");
+      if (event.kind === "lap") audio.cheer();
       raceHud.event(event); log.push(event);
     }
     trial.events.length = 0;
@@ -392,6 +394,7 @@ async function start(status: HTMLElement, help: HTMLElement, loading: HTMLElemen
       if (event.kind === "return") { if (event.who.you) settle(); else effects.lift(race.racers.indexOf(event.who) + 1); }
       if (event.kind === "count" || event.kind === "go") audio.beep(event.kind === "go");
       if (event.kind === "finish") { if (event.who.you) verdict = 2.6; else if (verdict <= 0) menu.showResults(race, tuned); }
+      if (event.kind === "finish" || (event.kind === "lap" && event.who.you)) audio.cheer();
       raceHud.meeting(event);
       if (!("who" in event)) log.push(event); else if (event.who.you) { const { who: _, ...rest } = event; log.push(rest); }
     }
@@ -511,7 +514,7 @@ async function start(status: HTMLElement, help: HTMLElement, loading: HTMLElemen
     state: () => { const tracker = trial?.tracker ?? race?.you.tracker; return {
       mode, paused, screen: menu.open ? menu.screen ?? null : null, running: trial?.running ?? race?.running ?? false,
       lap: tracker?.lap ?? 0, next: tracker?.next ?? 0, gates: track.gates.length, lapTime: tracker?.lapTime ?? 0, wrongWay: tracker?.wrongWay ?? false, offRoad: tracker?.offRoad ?? false, clean: tracker?.clean ?? true,
-      best: trial?.best?.time ?? null, ghost: ghosts.get(model.id)!.visible, events: log, barriers: props.visible, sound: audio.state,
+      best: trial?.best?.time ?? null, ghost: ghosts.get(model.id)!.visible, events: log, barriers: props.visible, sound: audio.state, voices: audio.voices, soundProblem: audio.problem,
       geometries: renderer.info.memory.geometries, alive: aliveGeometries(), textures: renderer.info.memory.textures, programs: renderer.info.programs?.length ?? 0,
       race: race && { clock: race.clock, done: race.done, bodies: world.bodies.len(), cars: race.order.map((r) => ({ name: r.name, car: r.model.id, you: r.you, place: r.place, progress: r.progress, finish: r.finish, fine: r.fine, laps: r.laps, resets: r.resets, ...r.car.current.position, kmh: r.car.kmh })) },
     }; },
@@ -572,6 +575,20 @@ async function start(status: HTMLElement, help: HTMLElement, loading: HTMLElemen
     camera.up.set(0, 1, 0); camera.lookAt(x, y + 0.6, z);
     if (camera.fov !== 45 || camera.near !== 0.3) { camera.fov = 45; camera.near = 0.3; camera.updateProjectionMatrix(); }
   };
+  /** Chỗ đứng của khán giả gần vạch đích, và khoảng cách từ tai tới mép hồ (đo lại 4 lần mỗi giây). */
+  const crowd: Place = { x: 0, y: 0, z: 0 }; for (const [x, y, z] of streetFile.crowd) { crowd.x += x! / 100 / streetFile.crowd.length; crowd.y += y! / 100 / streetFile.crowd.length; crowd.z += z! / 100 / streetFile.crowd.length; }
+  let shore = 0, sinceShore = 1; const facing = new THREE.Vector3();
+  const listen = (dt: number) => {
+    const { x, z } = camera.position, moving = driving && !paused && mode !== "menu";
+    if ((sinceShore += dt) > 0.25) { sinceShore = 0; shore = Infinity; for (const bank of water) for (const [px, pz] of bank) shore = Math.min(shore, Math.hypot(px - x, pz - z)); }
+    const scene: SoundScene = {
+      own: { id: model.id, rpm: car.drivetrain.rpm, load: mode === "menu" ? 0 : car.pedal, gear: car.drivetrain.gear, kmh: car.kmh, volume: spec.volume / model.spec.volume, wheels: car.wheels },
+      others: rivals.map(({ car: other, id, pose: { position } }) => ({ key: other, id, position, velocity: other.body.linvel(), rpm: other.drivetrain.rpm, load: other.pedal })),
+      ear: { position: camera.position, forward: camera.getWorldDirection(facing), velocity: car.body.linvel() },
+      sky: weather.current, inside: chase.mode === 2, mode: mode === "menu" ? "menu" : paused ? "pause" : moving ? "drive" : "fly", shore, crowd: mode === "race" || mode === "trial" ? crowd : null,
+    };
+    frames.time("audio", () => audio.update(dt, scene));
+  };
   const updateGauges = () => {
     hud.update(car.kmh, car.drivetrain.label, car.drivetrain.rpm, spec.redline);
     if (trial) raceHud.update(trial); else if (race) raceHud.updateRace(race);
@@ -611,7 +628,7 @@ async function start(status: HTMLElement, help: HTMLElement, loading: HTMLElemen
     }
     hits += car.events.length; car.events.length = 0;
     frames.time("effects", () => effects.update(moving, race ? race.racers.map((racer) => racer.car) : [car], window.innerHeight * renderer.getPixelRatio() / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)))));
-    audio.update(dt, car, driving && !paused && mode !== "menu");
+    listen(dt);
     frames.time("view", () => view.update(dt, contactPoints, pose, spec, car.restLength, { braking: car.braking, inside: driving && mode !== "menu" && chase.mode === 2, kmh: car.kmh, rpm: car.drivetrain.rpm, gear: car.drivetrain.label }));
     updateGhost();
     if (waiting) updateGauges();

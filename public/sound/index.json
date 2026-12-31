@@ -1,0 +1,391 @@
+{
+ "may-sport": {
+  "file": "may-sport.ogg",
+  "parts": {
+   "ga950": {
+    "at": 0.12,
+    "long": 1.3894785,
+    "loop": true
+   },
+   "nha950": {
+    "at": 1.74948,
+    "long": 1.3894785,
+    "loop": true
+   },
+   "ga1900": {
+    "at": 3.37896,
+    "long": 1.4526304,
+    "loop": true
+   },
+   "nha1900": {
+    "at": 5.07159,
+    "long": 1.4526304,
+    "loop": true
+   },
+   "ga3200": {
+    "at": 6.76422,
+    "long": 1.4624943,
+    "loop": true
+   },
+   "nha3200": {
+    "at": 8.46671,
+    "long": 1.4624943,
+    "loop": true
+   },
+   "ga4700": {
+    "at": 10.16921,
+    "long": 1.4553288,
+    "loop": true
+   },
+   "nha4700": {
+    "at": 11.86454,
+    "long": 1.4553288,
+    "loop": true
+   },
+   "ga6200": {
+    "at": 13.55986,
+    "long": 1.45161,
+    "loop": true
+   },
+   "nha6200": {
+    "at": 15.25147,
+    "long": 1.45161,
+    "loop": true
+   },
+   "ga7600": {
+    "at": 16.94308,
+    "long": 1.4526304,
+    "loop": true
+   },
+   "nha7600": {
+    "at": 18.63571,
+    "long": 1.4526304,
+    "loop": true
+   }
+  },
+  "rpm": [
+   950,
+   1900,
+   3200,
+   4700,
+   6200,
+   7600
+  ]
+ },
+ "may-sedan": {
+  "file": "may-sedan.ogg",
+  "parts": {
+   "ga800": {
+    "at": 0.12,
+    "long": 1.5,
+    "loop": true
+   },
+   "nha800": {
+    "at": 1.86,
+    "long": 1.5,
+    "loop": true
+   },
+   "ga1600": {
+    "at": 3.6,
+    "long": 1.4249887,
+    "loop": true
+   },
+   "nha1600": {
+    "at": 5.26499,
+    "long": 1.4249887,
+    "loop": true
+   },
+   "ga2700": {
+    "at": 6.92998,
+    "long": 1.4666667,
+    "loop": true
+   },
+   "nha2700": {
+    "at": 8.63664,
+    "long": 1.4666667,
+    "loop": true
+   },
+   "ga3900": {
+    "at": 10.34331,
+    "long": 1.4461451,
+    "loop": true
+   },
+   "nha3900": {
+    "at": 12.02946,
+    "long": 1.4461451,
+    "loop": true
+   },
+   "ga5100": {
+    "at": 13.7156,
+    "long": 1.4588209,
+    "loop": true
+   },
+   "nha5100": {
+    "at": 15.41442,
+    "long": 1.4588209,
+    "loop": true
+   },
+   "ga6300": {
+    "at": 17.11324,
+    "long": 1.447619,
+    "loop": true
+   },
+   "nha6300": {
+    "at": 18.80086,
+    "long": 1.447619,
+    "loop": true
+   }
+  },
+  "rpm": [
+   800,
+   1600,
+   2700,
+   3900,
+   5100,
+   6300
+  ]
+ },
+ "may-suv": {
+  "file": "may-suv.ogg",
+  "parts": {
+   "ga750": {
+    "at": 0.12,
+    "long": 1.44,
+    "loop": true
+   },
+   "nha750": {
+    "at": 1.8,
+    "long": 1.44,
+    "loop": true
+   },
+   "ga1500": {
+    "at": 3.48,
+    "long": 1.44,
+    "loop": true
+   },
+   "nha1500": {
+    "at": 5.16,
+    "long": 1.44,
+    "loop": true
+   },
+   "ga2500": {
+    "at": 6.84,
+    "long": 1.44,
+    "loop": true
+   },
+   "nha2500": {
+    "at": 8.52,
+    "long": 1.44,
+    "loop": true
+   },
+   "ga3600": {
+    "at": 10.2,
+    "long": 1.4666667,
+    "loop": true
+   },
+   "nha3600": {
+    "at": 11.90667,
+    "long": 1.4666667,
+    "loop": true
+   },
+   "ga4800": {
+    "at": 13.61333,
+    "long": 1.45,
+    "loop": true
+   },
+   "nha4800": {
+    "at": 15.30333,
+    "long": 1.45,
+    "loop": true
+   },
+   "ga6000": {
+    "at": 16.99333,
+    "long": 1.44,
+    "loop": true
+   },
+   "nha6000": {
+    "at": 18.67333,
+    "long": 1.44,
+    "loop": true
+   }
+  },
+  "rpm": [
+   750,
+   1500,
+   2500,
+   3600,
+   4800,
+   6000
+  ]
+ },
+ "nen-pho": {
+  "file": "nen-pho.ogg",
+  "parts": {
+   "lap": {
+    "at": 0.12,
+    "long": 20.0,
+    "loop": true
+   }
+  }
+ },
+ "nen-chim": {
+  "file": "nen-chim.ogg",
+  "parts": {
+   "lap": {
+    "at": 0.12,
+    "long": 21.5,
+    "loop": true
+   }
+  }
+ },
+ "nen-dem": {
+  "file": "nen-dem.ogg",
+  "parts": {
+   "lap": {
+    "at": 0.12,
+    "long": 15.0,
+    "loop": true
+   }
+  }
+ },
+ "nen-mua": {
+  "file": "nen-mua.ogg",
+  "parts": {
+   "lap": {
+    "at": 0.12,
+    "long": 15.8,
+    "loop": true
+   }
+  }
+ },
+ "nen-noc": {
+  "file": "nen-noc.ogg",
+  "parts": {
+   "lap": {
+    "at": 0.12,
+    "long": 12.0,
+    "loop": true
+   }
+  }
+ },
+ "nen-khan-gia": {
+  "file": "nen-khan-gia.ogg",
+  "parts": {
+   "lap": {
+    "at": 0.12,
+    "long": 12.8,
+    "loop": true
+   }
+  }
+ },
+ "lop-rit": {
+  "file": "lop-rit.ogg",
+  "parts": {
+   "dai": {
+    "at": 0.12,
+    "long": 1.3800227,
+    "loop": true
+   }
+  }
+ },
+ "duong": {
+  "file": "duong.ogg",
+  "parts": {
+   "gio": {
+    "at": 0.12,
+    "long": 4.0,
+    "loop": true
+   },
+   "lan": {
+    "at": 4.36,
+    "long": 4.0,
+    "loop": true
+   },
+   "uot": {
+    "at": 8.6,
+    "long": 4.0,
+    "loop": true
+   },
+   "que": {
+    "at": 12.84,
+    "long": 4.0,
+    "loop": true
+   }
+  }
+ },
+ "va": {
+  "file": "va.ogg",
+  "parts": {
+   "nhe1": {
+    "at": 0.12,
+    "long": 0.55
+   },
+   "nhe2": {
+    "at": 0.91,
+    "long": 0.55
+   },
+   "manh1": {
+    "at": 1.7,
+    "long": 0.95
+   },
+   "manh2": {
+    "at": 2.89,
+    "long": 0.95
+   },
+   "via1": {
+    "at": 4.08,
+    "long": 0.3
+   },
+   "via2": {
+    "at": 4.62,
+    "long": 0.3
+   },
+   "via3": {
+    "at": 5.16,
+    "long": 0.3
+   },
+   "so-sport": {
+    "at": 5.7,
+    "long": 0.34
+   },
+   "so-sedan": {
+    "at": 6.28,
+    "long": 0.34
+   },
+   "so-suv": {
+    "at": 6.86,
+    "long": 0.34
+   },
+   "no1": {
+    "at": 7.44,
+    "long": 0.34
+   },
+   "no2": {
+    "at": 8.02,
+    "long": 0.34
+   },
+   "no3": {
+    "at": 8.6,
+    "long": 0.34
+   },
+   "dem": {
+    "at": 9.18,
+    "long": 0.32
+   },
+   "chay": {
+    "at": 9.74,
+    "long": 0.8
+   }
+  }
+ },
+ "nhac-menu": {
+  "file": "nhac-menu.ogg",
+  "parts": {
+   "lap": {
+    "at": 0.12,
+    "long": 50.7820408,
+    "loop": true
+   }
+  }
+ }
+}

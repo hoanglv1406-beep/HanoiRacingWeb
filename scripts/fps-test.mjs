@@ -8,7 +8,7 @@ import { openChrome } from "./browser.mjs";
 
 const seconds = Number(process.argv[2] ?? 14), only = process.argv[3], mode = process.argv[4] ?? "fullscreen";
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
-const PARTS = ["physics", "ground", "effects", "view", "hud", "stream", "render"];
+const PARTS = ["physics", "ground", "audio", "effects", "view", "hud", "stream", "render"];
 const report = {}, problems = [];
 let server, browser;
 
