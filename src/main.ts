@@ -129,6 +129,8 @@ const SHOW_SPIN = 0.3;
 const REHEARSAL = 2.5, REHEARSAL_SPEED = 8;
 /** Đánh dấu đã qua lần chơi đầu: đã tự chọn mức đồ họa và đã mời học lái. */
 const FIRST_KEY = "hanoi-racing.first.1";
+/** Phần xe không thấy được trong vũng nước: khỏi vẽ vào ảnh soi. */
+const HIDDEN_BELOW = /^(Dashboard|Reverselight|Interior.*|Disc|Brake)$/;
 const BASE = `${import.meta.env.BASE_URL}map/`;
 
 async function getJson<T>(name: string): Promise<T> {
@@ -197,7 +199,7 @@ async function start(status: HTMLElement, help: HTMLElement, loading: HTMLElemen
   const fleets = new Map<string, Fleet>();
   for (const each of CARS) { const its = views3d.get(each.id)!; fleets.set(each.id, new Fleet(its, each.spec, RIVALS, each.id === "suv", await reduceParts(its.parts()))); }
   scene.add(props, ...ghosts.values(), ...[...fleets.values()].map((fleet) => fleet.group));
-  for (const node of [...views3d.values()].map(({ root }) => root).concat([...fleets.values()].map(({ group }) => group))) node.traverse((each) => each.layers.enable(CAR_MIRRORED));
+  for (const node of [...views3d.values()].map(({ root }) => root).concat([...fleets.values()].map(({ group }) => group))) node.traverse((each) => { if (!HIDDEN_BELOW.test(each.name)) each.layers.enable(CAR_MIRRORED); });
   await part(tiles.loadMonuments());
   const lamps = new Lamps(dress, manifest.landmarks, manifest.bounds), carLights = new CarLights(), rain = new Rain(), effects = new CarEffects();
   scene.add(lamps.glow, carLights.group, rain.group);

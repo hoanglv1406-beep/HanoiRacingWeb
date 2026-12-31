@@ -47,6 +47,12 @@ Mục 3, trải nghiệm (kiểm tra bằng `node scripts/gd5-giao-dien.mjs lan-
 - Mất tiêu điểm hay đổi tab thì tạm dừng ở mọi chế độ. Mất mạng, mất WebGL, lỗi giữa chừng: có bảng báo tiếng Việt và nút Tải lại (`src/ui/trouble.ts`).
 - Chữ nhỏ nhất 14 px, không tràn ở 1366x650, 1366x768, 1920x1080.
 
+Mục 4, hiệu năng:
+- Vì sao 1% thấp lúc 70 lúc 138: màn hình 144 Hz, mỗi khung chỉ có 6,9 ms, lỡ một nhịp là thành 13,9 ms (72 FPS). Dưới 1% số khung lỡ nhịp thì ra khoảng 137, quá 1% thì tụt về khoảng 70, gần như không có số ở giữa. Game chỉ cần khoảng 3 ms.
+- Lỡ nhịp là do CPU của máy lúc nhanh lúc chậm, không phải do game. Bằng chứng: cùng bài đo, lúc 18:36 phần vẽ tốn 5,08 ms, 1% thấp 70; lúc 18:57 tốn 2,52 ms, 1% thấp 136. Bắt máy bận việc khác: xung CPU từ 182% xuống 140% xung gốc, 1% thấp 53 đến 67. Cho Chrome giả lập CPU chậm 2 lần: 54 đến 60. Ghi vết 4 lượt, 6.890 khung: không khung nào lỡ nhịp vì dọn bộ nhớ hay vì trình duyệt. Không có bằng chứng do game nên không sửa gì. Công cụ: `scripts/khung.mjs`, `scripts/khung-cpu.mjs`, số thô ở `artifacts/gd5/khung-cpu.txt`.
+- 6 xe đua, 1% thấp ở trưa, hoàng hôn, đêm, mưa: Vừa 128, 137, 138, 130; Cao 130, 136, 138, 135.
+- Lượt vẽ nhiều nhất trên trọn vòng, trộn ba loại xe (`scripts/luot-ve.mjs`): Vừa từ 298 còn 287, Cao từ 339 còn 329, tam giác dưới 1,6 triệu. Đã bỏ vạch kẻ đường ở xa hơn 260 m và nội thất xe trong ảnh soi vũng nước.
+
 ## GĐ4 phần C: nhật ký từng mục
 Đo như phần B: 6 xe thể thao, 20 giây, mức Vừa, 1080p. Ảnh thử ở `artifacts/gd4c/`.
 
