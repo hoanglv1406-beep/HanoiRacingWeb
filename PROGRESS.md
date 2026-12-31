@@ -14,7 +14,7 @@ Cập nhật: 2026-12-31
 | GĐ4 phần A: ánh sáng, mặt đường, cây, mặt hồ | Xong, đã duyệt 2026-12-30, đã gộp vào `main` |
 | GĐ4 phần B: sửa cây và nắng, mặt tiền nhà, công trình riêng, nút đo | Xong, đã duyệt, đã gộp vào `main` ngày 2026-12-31 |
 | GĐ4 phần C: hoàng hôn, đêm, mưa, sức sống đường phố | Xong, đã duyệt, đã gộp vào `main`, tag `gd4-done` |
-| GĐ5 Hoàn thiện | Đang làm trên nhánh `gd5-hoan-thien` |
+| GĐ5 Hoàn thiện | Làm xong trên nhánh `gd5-hoan-thien`, chờ duyệt, chưa gộp vào `main`. Âm thanh chưa có ai nghe |
 | GĐ6 | Chưa bắt đầu |
 
 ## Máy
@@ -62,6 +62,7 @@ Kiểm tra cuối:
 - Lần chạy 20 phút đầu tiên 1% thấp tụt còn 27 đến 70. Nguyên nhân: có cửa sổ khác ở phía trước, Windows xếp Chrome sang bốn nhân tiết kiệm điện. Đưa cửa sổ game lên trước thì hết, cùng máy, cách nhau 2 phút: 70 lên 140. Đây cũng là một nguyên nhân có thật của việc 1% thấp dao động ở mục 4.
 - RAM: bộ nhớ JS phẳng (28 rồi 22 đến 24 MB). Tổng RAM trình duyệt trong bài 20 phút nhích từ 1.317 lên 1.431 MB, thấp hơn lúc mới mở (1.621). Lặp riêng từng việc (đổi trời, đổi xe, vào ra cuộc đua, lái, đua kèm húc xe 12 đợt trong 9 phút) đều phẳng, nên không tìm thấy chỗ rò trong game; chưa giải thích được hết phần nhích đó.
 - Tải lần đầu 34,7 MB, trong đó tiếng 2,16 MB.
+- `choi-game.bat` từ thư mục trống lấy từ git (tên có dấu cách): tự cài gói, tự dựng, vào được game sau 32 giây. Bấm đúp lần sau: 2 giây, trình duyệt tự mở; bấm X thì máy chủ tắt, không còn tiến trình node.
 
 ## GĐ4 phần C: nhật ký từng mục
 Đo như phần B: 6 xe thể thao, 20 giây, mức Vừa, 1080p. Ảnh thử ở `artifacts/gd4c/`.
