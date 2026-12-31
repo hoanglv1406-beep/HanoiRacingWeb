@@ -41,4 +41,4 @@ it("không đo được card đồ họa thì không tự chọn mức Cao", () 
   while (!grader.choice && now < 20000) { now += 16; grader.begin(now); grader.bench.end(1, 1); }
   expect(grader.choice).toBe("medium"); expect(seen).toEqual(["high", "medium"]);
 });
-it("lỗi nào cũng có lời giải thích tiếng Việt", () => { expect(explain(new Error("Error creating WebGL context."))[0]).toContain("WebGL"); expect(explain(new TypeError("Failed to fetch"))[1]).toContain("choi-game.bat"); expect(explain("lạ").join(" ")).toContain("Tải lại"); });
+it("lỗi nào cũng có lời giải thích tiếng Việt", () => { expect(explain(new Error("Error creating WebGL context."))[0]).toContain("WebGL"); expect(explain(new TypeError("Failed to fetch"))[1]).toContain("choi-game.bat"); expect(explain(new TypeError("Failed to fetch"), "example.github.io")[1]).toContain("kiểm tra mạng"); expect(explain("lạ").join(" ")).toContain("Tải lại"); });

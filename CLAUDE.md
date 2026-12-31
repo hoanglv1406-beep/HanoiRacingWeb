@@ -30,6 +30,7 @@ Chỉ Claude Code làm. Kế hoạch ở `PLAN.md`, trạng thái ở `PROGRESS.
 
 ## Lệnh
 - `choi-game.bat` (bấm đúp): chạy bản build ở `http://127.0.0.1:4180`, tự dựng lại khi mã mới hơn `dist`. Phần chính ở `scripts/choi-game.mjs`.
+- Bản trên mạng: `https://hoanglv1406-beep.github.io/HanoiRacingWeb/`, `.github/workflows/pages.yml` tự dựng lại mỗi khi `main` được đẩy lên. Trang nằm trong thư mục con nên đường dẫn trong mã phải qua `import.meta.env.BASE_URL`. `node scripts/web-test.mjs [địa chỉ]` (1 phút): mở bản đó trong Chrome, bắt file thiếu và lỗi console.
 - `npm run dev`: chạy game để xem.
 - `npm run typecheck`, `npm test`, `npm run build`.
 - `npm run map`: dựng lại map từ dữ liệu gốc và kiểm tra (cần `.venv`, xem `scripts/map.mjs`). `node scripts/shots.mjs`: chụp ảnh và đo FPS GĐ1, cần `npm run build` trước. `node scripts/loop-shots.mjs`: chụp dọc tuyến đua ở tầm mắt 1,2 m.

@@ -2,7 +2,7 @@
 
 Cập nhật: 2026-12-31
 
-**Đang ở:** GĐ5 trên nhánh `gd5-hoan-thien`. GĐ4 đã duyệt cả ba phần, đã gộp vào `main`, tag `gd4-done`.
+**Đang ở:** GĐ5 đã gộp vào `main`, tag `gd5-done`, đưa lên GitHub Pages theo yêu cầu người dùng ngày 2026-12-31. GĐ6 chưa bắt đầu.
 
 | Giai đoạn | Trạng thái |
 | --- | --- |
@@ -14,7 +14,7 @@ Cập nhật: 2026-12-31
 | GĐ4 phần A: ánh sáng, mặt đường, cây, mặt hồ | Xong, đã duyệt 2026-12-30, đã gộp vào `main` |
 | GĐ4 phần B: sửa cây và nắng, mặt tiền nhà, công trình riêng, nút đo | Xong, đã duyệt, đã gộp vào `main` ngày 2026-12-31 |
 | GĐ4 phần C: hoàng hôn, đêm, mưa, sức sống đường phố | Xong, đã duyệt, đã gộp vào `main`, tag `gd4-done` |
-| GĐ5 Hoàn thiện | Làm xong trên nhánh `gd5-hoan-thien`, chờ duyệt, chưa gộp vào `main`. Âm thanh chưa có ai nghe |
+| GĐ5 Hoàn thiện | Xong, đã gộp vào `main`, tag `gd5-done`, có bản chơi trên mạng. Âm thanh chưa có ai nghe |
 | GĐ6 | Chưa bắt đầu |
 
 ## Máy
@@ -52,6 +52,8 @@ Mục 4, hiệu năng:
 - Lỡ nhịp là do CPU của máy lúc nhanh lúc chậm, không phải do game. Bằng chứng: cùng bài đo, lúc 18:36 phần vẽ tốn 5,08 ms, 1% thấp 70; lúc 18:57 tốn 2,52 ms, 1% thấp 136. Bắt máy bận việc khác: xung CPU từ 182% xuống 140% xung gốc, 1% thấp 53 đến 67. Cho Chrome giả lập CPU chậm 2 lần: 54 đến 60. Ghi vết 4 lượt, 6.890 khung: không khung nào lỡ nhịp vì dọn bộ nhớ hay vì trình duyệt. Không có bằng chứng do game nên không sửa gì. Công cụ: `scripts/khung.mjs`, `scripts/khung-cpu.mjs`, số thô ở `artifacts/gd5/khung-cpu.txt`.
 - 6 xe đua, 1% thấp ở trưa, hoàng hôn, đêm, mưa: Vừa 128, 137, 138, 130; Cao 130, 136, 138, 135.
 - Lượt vẽ nhiều nhất trên trọn vòng, trộn ba loại xe (`scripts/luot-ve.mjs`): Vừa từ 298 còn 287, Cao từ 339 còn 329, tam giác dưới 1,6 triệu. Đã bỏ vạch kẻ đường ở xa hơn 260 m và nội thất xe trong ảnh soi vũng nước.
+
+Bản trên mạng: https://hoanglv1406-beep.github.io/HanoiRacingWeb/, dựng bằng `.github/workflows/pages.yml` mỗi lần đẩy `main`. Kiểm tra bằng `node scripts/web-test.mjs`; vào menu lần đầu tải 34,7 MB.
 
 Mục 5, bản chơi: `choi-game.bat` (gọi `scripts/choi-game.mjs`) và `README.md`. Đã thử: mở mới, tự dựng lại khi mã mới hơn, mở lần hai thì chỉ mở lại trình duyệt, cổng 4180 bận thì sang 4181 và báo kỷ lục lưu riêng theo cổng, đóng là tắt.
 

@@ -6,6 +6,10 @@ Game đua xe 3D chạy trên trình duyệt máy tính. Đường sá quanh Hồ
 
 ## Chơi ngay
 
+Chơi trên mạng, không cần cài gì: **https://hoanglv1406-beep.github.io/HanoiRacingWeb/** (Chrome hoặc Edge trên máy tính). Kỷ lục ở đó lưu riêng với bản chơi trên máy.
+
+Chơi trên máy:
+
 1. Cài [Node.js](https://nodejs.org) bản LTS (từ 22.12 trở lên).
 2. Tải kho này về, bấm đúp `choi-game.bat`. Lần đầu máy tải thêm vài gói và dựng bản chơi nên mất vài phút, cần mạng. Từ lần sau chỉ vài giây và không cần mạng.
 3. Trình duyệt tự mở game. Đóng cửa sổ đen là tắt game.
