@@ -6,21 +6,21 @@ export interface LapRecord { time: number; splits: number[]; /** Ngày lập, d�
 export type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
 /** Đổi số cuối khi đường đua hoặc cách tính giờ thay đổi, để không so với kỷ lục cũ. */
-const key = (car: string) => `hanoi-racing.record.${car}.1`;
+const key = (car: string, wet: boolean) => `hanoi-racing.record.${car}${wet ? ".uot" : ""}.1`;
 
-/** Kỷ lục của một xe, null nếu chưa có hoặc dữ liệu hỏng. */
-export function loadRecord(store: Store, car: string, gates: number): LapRecord | null {
+/** Kỷ lục của một xe trên đường khô hoặc ướt, null nếu chưa có hoặc dữ liệu hỏng. */
+export function loadRecord(store: Store, car: string, gates: number, wet = false): LapRecord | null {
   try {
-    const { time, splits, date, ghost } = JSON.parse(store.getItem(key(car)) ?? "null") as Record<string, unknown>;
+    const { time, splits, date, ghost } = JSON.parse(store.getItem(key(car, wet)) ?? "null") as Record<string, unknown>;
     if (typeof time !== "number" || !(time > 0) || !Array.isArray(splits) || splits.length !== gates || !splits.every((s) => typeof s === "number")) return null;
     return { time, splits: splits as number[], date: typeof date === "string" ? date : "", ghost: decodeGhost(ghost) };
   } catch { return null; }
 }
 
 /** Trả về false khi trình duyệt không cho lưu (hết chỗ, chế độ riêng tư). */
-export function saveRecord(store: Store, car: string, { time, splits, date, ghost }: LapRecord): boolean {
+export function saveRecord(store: Store, car: string, { time, splits, date, ghost }: LapRecord, wet = false): boolean {
   try {
-    store.setItem(key(car), JSON.stringify({ time, splits: splits.map((s) => +s.toFixed(4)), date, ghost: ghost && encodeGhost(ghost) }));
+    store.setItem(key(car, wet), JSON.stringify({ time, splits: splits.map((s) => +s.toFixed(4)), date, ghost: ghost && encodeGhost(ghost) }));
     return true;
   } catch { return false; }
 }

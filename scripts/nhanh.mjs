@@ -1,5 +1,5 @@
 // Kiểm nhanh sau mỗi mục (khoảng 45 giây): đo 20 giây đua 6 xe bám sát rồi chụp 3 góc đang lái. Cần `npm run build` trước.
-// Dùng: node scripts/nhanh.mjs <tên lượt> [low|medium|high] [khongdo] [khonglai] [vaodua: chụp khi đang tính giờ, có rào, cờ, khán giả] [troi:trua|hoanghon|dem|mua] [tên=x,y,z,tx,ty,tz ...]   Ảnh vào artifacts/gd4c/<tên lượt>/.
+// Dùng: node scripts/nhanh.mjs <tên lượt> [low|medium|high] [khongdo] [khonglai] [trongxe] [vaodua: chụp khi đang tính giờ, có rào, cờ, khán giả] [troi:trua|hoanghon|dem|mua] [tên=x,y,z,tx,ty,tz ...]   Ảnh vào artifacts/gd4c/<tên lượt>/.
 // Tham số cuối chụp thêm góc tùy ý: mắt ở (x, y, z) nhìn tới (tx, ty, tz). "khongdo" bỏ phần đo.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { preview } from "vite";
@@ -7,7 +7,7 @@ import { openChrome } from "./browser.mjs";
 
 const args = process.argv.slice(2), label = args[0] ?? "thu", quality = args.find((a) => ["low", "medium", "high"].includes(a)) ?? "medium", sky = args.find((a) => a.startsWith("troi:"))?.slice(5) ?? "trua", OUT = `artifacts/gd4c/${label}`;
 const free = args.filter((a) => a.includes("=")).map((a) => { const [name, at] = a.split("="); return [name, at.split(",").map(Number)]; });
-const DRIVE = args.includes("khonglai") ? [] : [["lai-1", 180, 0], ["lai-2", 560, 0], ["lai-4", 1290, 0]], MS = 20000;
+const DRIVE = args.includes("khonglai") ? [] : [["lai-1", 180, 0], ["lai-2", 560, 0], ["lai-4", 1290, 0], ...(args.includes("trongxe") ? [["trong-xe", 560, 2]] : [])], MS = 20000;
 const wait = (ms) => new Promise((r) => setTimeout(r, ms)), problems = [], report = { quality, sky, stats: {} };
 let server, browser;
 mkdirSync(OUT, { recursive: true });

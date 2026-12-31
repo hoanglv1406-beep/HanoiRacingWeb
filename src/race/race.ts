@@ -68,8 +68,8 @@ export class Race {
     const seed = setup.seed ?? Math.floor(Math.random() * 1e9), random = seeded(seed), count = setup.rivals ?? RIVALS;
     const tempers = shuffled(TEMPERS, random), models = rivalCars(cars, mine, setup.mixed, count);
     models.forEach((model, i) => {
-      const temper = tempers[i % tempers.length]!;
-      this.add(temper.name, temper.trait, temper.color, model, new Vehicle(world, structuredClone(model.spec)), new AiDriver(lines(model), SKILLS[setup.level], temper, seeded(seed + 101 * (i + 1))));
+      const temper = tempers[i % tempers.length]!, line = lines(model), rival = new Vehicle(world, structuredClone(model.spec)); rival.surface = line.surface;
+      this.add(temper.name, temper.trait, temper.color, model, rival, new AiDriver(line, SKILLS[setup.level], temper, seeded(seed + 101 * (i + 1))));
     });
     // Người chơi xuất phát cuối hàng.
     this.add("Bạn", "", "#ffffff", mine, player, null);

@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { GROUND_MESHES, type GroundMesh } from "./colliders";
-import { MIRRORED } from "./lake";
+import { MIRRORED, WET_MIRRORED } from "./lake";
 import { type Manifest, tileDistance } from "./mapData";
 import type { SurfaceName } from "./surfaces";
 
@@ -111,7 +111,7 @@ export class TileStreamer {
       if (!(node instanceof THREE.Mesh)) return;
       (node.material as THREE.Material).dispose();
       node.material = this.materials[node.name as SurfaceName] ?? this.materials.ground;
-      node.castShadow = CASTERS.has(node.name); node.receiveShadow = true;
+      node.castShadow = CASTERS.has(node.name); node.receiveShadow = true; if (node.name === "building") node.layers.enable(WET_MIRRORED);
     });
     scene.updateMatrixWorld(true);
     scene.traverse((node) => { node.matrixAutoUpdate = false; });

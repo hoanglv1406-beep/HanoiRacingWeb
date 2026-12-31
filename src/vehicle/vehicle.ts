@@ -118,6 +118,9 @@ export class Vehicle {
   private readonly turn = new THREE.Vector3();
   private readonly arm = new THREE.Vector3();
 
+  /** Độ bám của mặt đường: 1 là khô, đường ướt thì ít hơn (WET_GRIP trong view/weather.ts). */
+  surface = 1;
+
   constructor(private readonly world: RAPIER.World, readonly spec: CarSpec) {
     this.body = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setCcdEnabled(true).setCanSleep(false).setAngularDamping(0.15));
     // Khối dưới rộng nhất và nằm ngang trọng tâm: tì vào tường thì tường đẩy ngang, không hất lật xe.
@@ -248,8 +251,8 @@ export class Vehicle {
       const slip = Math.atan2(Math.abs(side), Math.max(Math.abs(roll), 2.5)) / (spec.peakSlip * DEG);
       wheel.slip = slip;
       const curve = tireCurve(slip, spec.slideGrip), grip = wheel.load * loadGrip(wheel.load, this.normalLoad[i]!, spec.loadSensitivity);
-      const along = spec.traction * grip;
-      let across = (wheel.front ? spec.frontGrip : spec.rearGrip) * grip * curve;
+      const along = spec.traction * this.surface * grip;
+      let across = (wheel.front ? spec.frontGrip : spec.rearGrip) * this.surface * grip * curve;
       let pull = 0, hold = 0, wheelspin = 0;
       const driven = wheel.front ? spec.frontDrive : 1 - spec.frontDrive; // phần lực kéo của cầu này
       if (wheel.locked) hold = Math.min(spec.handbrakeForce / 2, along * 0.9);
@@ -285,7 +288,7 @@ export class Vehicle {
     if (contacts > 0 && spin.y * this.slipAngle < 0) this.turn.y -= spin.y * Math.min(slideStop * SLIDE_CATCH * dt, 1) * spec.mass * 1.5;
     // Lúc thoát drift, mũi xe quật ngược về nhanh hơn mức lốp chịu được thì hãm lại, để đuôi không văng sang phía kia.
     if (contacts > 0 && spin.y * this.slipAngle > 0) {
-      const extra = Math.max(0, Math.abs(spin.y) - GRAVITY * spec.rearGrip / Math.max(speed, 5));
+      const extra = Math.max(0, Math.abs(spin.y) - GRAVITY * spec.rearGrip * this.surface / Math.max(speed, 5));
       this.turn.y -= Math.sign(spin.y) * extra * Math.min(1, spec.assist * spec.spinDamping * 2.5 * dt) * spec.mass * 1.5;
     }
     // Kéo thân xe về thăng bằng khi nghiêng quá mức mà hệ treo tự tạo ra được.

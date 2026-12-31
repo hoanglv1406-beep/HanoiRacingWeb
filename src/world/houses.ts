@@ -93,6 +93,8 @@ export function createHouseMaterial(t: HouseTextures, macro: THREE.Texture): THR
             vec2 lean = (shape.rg * 2.0 - 1.0) * (1.0 - smoothstep(90.0, 150.0, far)) * min(1.0, skin.a * 4.0);
             bump = normalize(facing + along * lean.x * 0.9 + vec3(0.0, lean.y * 0.9, 0.0));
             rough = mix(rough, mix(shape.b, 0.12, shape.a), skin.a); shine = shape.a * skin.a;
+            // Đêm: một phần cửa sổ sáng đèn, nhà vàng nhà trắng, có nhà kéo rèm.
+            if (uNight > 0.0 && upper) { float lit = hash21(vec2(own * 91.0, shift * 53.0)); if (lit < 0.44 * uNight) glow = mix(vec3(1.0, 0.60, 0.27), vec3(0.90, 0.92, 0.86), step(0.72, shift)) * shine * (0.25 + 0.75 * fract(lit * 37.0)) * smoothstep(0.0, 0.5, uNight) * (0.65 + 0.35 * y) * 1.9; }
           }
         }
       }` });
@@ -107,7 +109,8 @@ export function createKitMaterial(t: HouseTextures, macro: THREE.Texture): THREE
     body: `
       diffuseColor.a = 1.0; vec3 along = alongOf(facing); vec2 at = abs(facing.y) > 0.6 ? vPlace.xz : vec2(dot(vPlace.xz, along.xz), vPlace.y);
       vec4 sheet = texture2D(tKit, vPiece);
-      if (vKind == 1.0) { float a = sheet.a; a = clamp((a - 0.5) / max(fwidth(a), 0.0001) + 0.5, 0.0, 1.0); if (a < 0.05) discard; diffuseColor = vec4(diffuseColor.rgb * sheet.rgb, a); rough = 0.6; }
+      if (vKind == 1.0) { float a = sheet.a; a = clamp((a - 0.5) / max(fwidth(a), 0.0001) + 0.5, 0.0, 1.0); if (a < 0.05) discard; diffuseColor = vec4(diffuseColor.rgb * sheet.rgb, a); rough = 0.6; // Biển hiệu sáng đèn; lan can, bạt che nằm ở phần dưới của bảng.
+        if (uNight > 0.0 && vPiece.y < 0.8125) glow = diffuseColor.rgb * smoothstep(0.1, 0.8, uNight) * 1.7; }
       else if (vKind == 0.0) diffuseColor.rgb *= wallTone(at, 9.0, 1.2, 0.55);
       else if (vKind == 2.0) diffuseColor.rgb *= tileTone(vPiece, bump, along) * stoneTone(at);
       else if (vKind == 3.0) { diffuseColor.rgb *= sheetTone(vPiece, bump, along); rough = 0.5; }

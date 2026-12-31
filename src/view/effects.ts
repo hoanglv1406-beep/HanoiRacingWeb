@@ -13,6 +13,7 @@ type Look = { color: THREE.Color; size: number; grow: number; life: number; alph
 const LOOKS = {
   smoke: { color: new THREE.Color("#d9dadb"), size: 0.5, grow: 2.6, life: 1.3, alpha: 0.42, fall: -0.7, drag: 2.2 },
   dust: { color: new THREE.Color("#b7a78c"), size: 0.35, grow: 1.9, life: 0.9, alpha: 0.6, fall: 0.6, drag: 3 },
+  spray: { color: new THREE.Color("#c3ccd2"), size: 0.28, grow: 1.9, life: 0.55, alpha: 0.26, fall: 3.2, drag: 2.4 },
   spark: { color: new THREE.Color("#ffc65a"), size: 0.07, grow: -0.05, life: 0.4, alpha: 1, fall: 9.8, drag: 0.6 },
 } satisfies Record<string, Look>;
 
@@ -33,6 +34,8 @@ class Particles {
   private readonly age = new Float32Array(PARTICLES).fill(Infinity);
   private readonly looks: Look[] = Array.from({ length: PARTICLES }, () => LOOKS.smoke);
   private next = 0;
+  /** Trời tối thì khói bụi cũng tối; tia lửa thì không. */
+  light = 1;
 
   constructor() {
     const geometry = new THREE.BufferGeometry();
@@ -64,7 +67,7 @@ class Particles {
         this.position[i * 3 + k]! += this.velocity[i * 3 + k]! * dt;
       }
       this.size[i] = Math.max(look.size + look.grow * t, 0.01);
-      this.tint.set([look.color.r, look.color.g, look.color.b, look.alpha * (1 - t) * Math.min(t * 12, 1)], i * 4);
+      const light = look === LOOKS.spark ? 1 : this.light; this.tint.set([look.color.r * light, look.color.g * light, look.color.b * light, look.alpha * (1 - t) * Math.min(t * 12, 1)], i * 4);
     }
     // Không còn hạt nào thì khỏi vẽ, khỏi tải dữ liệu lên GPU.
     this.points.visible = last >= 0;
@@ -128,6 +131,10 @@ export class CarEffects {
   /** Vệt của các xe đối thủ để riêng: không đẩy mất vệt của mình, và không tốn gì khi chạy một mình. */
   private readonly others = new SkidMarks();
   private puff = 0;
+  private wet = false;
+
+  /** Đường ướt: bánh hắt nước, không khét lốp, vệt lốp mờ hẳn. */
+  apply(light: number, wet: boolean): void { this.particles.light = light; this.wet = wet; this.skids.mesh.material.opacity = this.others.mesh.material.opacity = wet ? 0.25 : 1; }
 
   constructor() { this.group.add(this.skids.mesh, this.others.mesh, this.particles.points); }
 
@@ -166,8 +173,13 @@ export class CarEffects {
     if (this.puff > 0.03) {
       this.puff = 0;
       for (const car of cars) {
-        const { x: vx, z: vz } = car.body.linvel();
+        const { x: vx, z: vz } = car.body.linvel(), fast = Math.hypot(vx, vz);
         car.wheels.forEach(({ contact, scrub, front, point }) => {
+          if (this.wet) {
+            // Nước bắn lên sau bánh: càng nhanh càng nhiều, bánh sau nhiều hơn.
+            if (contact && Math.random() < (fast - 5) / (front ? 60 : 26)) this.particles.add("spray", point.x + (Math.random() - 0.5) * 0.25, point.y + 0.1, point.z + (Math.random() - 0.5) * 0.25, vx * 0.45 + (Math.random() - 0.5) * 2, 0.7 + Math.random() * Math.min(fast * 0.09, 2.6), vz * 0.45 + (Math.random() - 0.5) * 2);
+            return;
+          }
           // Bánh trước chỉ bốc khói khi trượt nhiều, để khói tập trung ở đuôi xe.
           if (!contact || Math.random() > (scrub - (front ? 6 : 3.5)) / 8) return;
           this.particles.add("smoke", point.x, point.y + 0.18, point.z, vx * 0.22 + (Math.random() - 0.5), 0.5 + Math.random() * 0.5, vz * 0.22 + (Math.random() - 0.5));

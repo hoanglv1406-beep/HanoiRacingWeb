@@ -5,7 +5,7 @@ import { dirname } from "node:path";
 
 export const RAW = "data/raw/gd4";
 const HEADERS = { "User-Agent": "asset-fetch/1.0" };
-const HDRI = "kloofendal_48d_partly_cloudy_puresky";
+const HDRI = "kloofendal_48d_partly_cloudy_puresky", /** Trời hoàng hôn; trời âm u dùng cho mưa phùn và đêm. */ MORE_SKIES = { hoanghon: "qwantani_sunset_puresky", mua: "kloofendal_overcast_puresky" };
 /** Tên ở Poly Haven và độ phân giải tải về. */
 export const TEXTURES = { asphalt_04: "2k", aerial_asphalt_01: "2k", granite_tile_04: "1k", leafy_grass: "1k", japanese_camphor_bark: "1k" };
 const MODELS = [];
@@ -22,6 +22,7 @@ async function save(url, path) {
 
 const sky = (await files(HDRI)).hdri;
 await save(sky["4k"].hdr.url, `${RAW}/sky-4k.hdr`); await save(sky["1k"].hdr.url, `${RAW}/sky-1k.hdr`);
+for (const [name, id] of Object.entries(MORE_SKIES)) await save((await files(id)).hdri["4k"].hdr.url, `${RAW}/sky-${name}-4k.hdr`);
 for (const [id, size] of Object.entries(TEXTURES)) {
   const all = await files(id);
   for (const [name, key] of [["diff", "Diffuse"], ["nor", "nor_gl"], ["rough", "Rough"]]) await save(all[key][size].jpg.url, `${RAW}/${id}/${name}.jpg`);

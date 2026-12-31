@@ -5,6 +5,7 @@ import { RACE_LAPS, type Race, RIVALS } from "../race/race";
 import type { LapRecord } from "../race/records";
 import { CARS, type CarModel } from "../vehicle/cars";
 import { QUALITIES } from "../view/quality";
+import { SKIES, skyKind } from "../view/weatherKinds";
 import type { Settings } from "./settings";
 
 export type GameMode = "trial" | "free" | "race";
@@ -131,7 +132,8 @@ export class Menu {
     this.rivals.append(
       this.choice("Độ khó", LEVELS.map(({ name, about }) => ({ text: name, about })), () => LEVELS.findIndex(({ id }) => id === settings.level), (i) => { settings.level = LEVELS[i]!.id; }),
       this.choice("Đối thủ", [{ text: "Cùng loại xe", about: "Công bằng, hơn nhau ở tay lái" }, { text: "Trộn xe", about: "Đủ thể thao, sedan, SUV" }], () => Number(settings.mixed), (i) => { settings.mixed = i === 1; }));
-    return make("section", "", this.title, make("div", "picker", arrow(-1, "Xe trước", "‹"), this.name, arrow(1, "Xe sau", "›")), this.bars, this.record, this.rivals, this.go, make("footer", "", this.backButton()));
+    return make("section", "", this.title, make("div", "picker", arrow(-1, "Xe trước", "‹"), this.name, arrow(1, "Xe sau", "›")), this.bars, this.record,
+      make("div", "choices", this.choice("Trời", SKIES.map(({ name, about }) => ({ text: name, about })), () => SKIES.findIndex(({ id }) => id === settings.sky), (i) => { settings.sky = SKIES[i]!.id; this.renderCar(); })), this.rivals, this.go, make("footer", "", this.backButton()));
   }
 
   /** Một lựa chọn trong vài giá trị: bấm để sang giá trị kế, hoặc mũi tên trái phải khi đang chọn dòng này. */
@@ -153,7 +155,7 @@ export class Menu {
       return make("div", "bar", make("span", "", label), make("b", "", text(model)), make("div", "track", fill));
     }));
     this.record.hidden = this.mode !== "trial";
-    this.record.textContent = best ? `Kỷ lục của xe này: ${clockText(best.time)}` : "Xe này chưa có kỷ lục";
+    this.record.textContent = `${best ? `Kỷ lục của xe này: ${clockText(best.time)}` : "Xe này chưa có kỷ lục"}${skyKind(this.settings.sky).wet ? " (đường ướt)" : ""}`;
     this.rivals.hidden = this.mode !== "race";
     this.go.textContent = MODES.find(({ id }) => id === this.mode)!.go;
   }

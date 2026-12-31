@@ -118,7 +118,7 @@ export class AiDriver {
   private readonly front: Point3 = [0, 0, 0];
 
   constructor(private readonly line: RacingLine, private readonly skill: Skill, readonly temper: Temper, private readonly random: () => number) {
-    const most = limits(line.spec);
+    const most = limits(line.spec, line.surface);
     this.half = line.spec.shape.halfWidth;
     this.grip = most.grip * Math.min(skill.grip * temper.grip, 0.93); this.brake = most.brake * Math.min(skill.brake * temper.brake, 0.92);
     this.worst = Math.sqrt(1.02 * most.grip / this.grip);
@@ -145,7 +145,7 @@ export class AiDriver {
     if (this.backOut(dt, car, me, angle, limit, others)) return controls;
     const speed = car.velocity.z, loose = v > 6 ? Math.max(car.wheels[2]!.slip, car.wheels[3]!.slip) : 0; // đuôi xe sắp trượt chưa: 1 là vừa tới đỉnh bám
     // Phanh trước đúng phần mà bảng tốc độ đòi hỏi, rồi mới sửa sai số.
-    const soon = this.pace(me.s + v * 0.35 + 2), ease = Math.max(0, (Math.min(limit, 99) ** 2 - soon ** 2) / (2 * (v * 0.35 + 2))) / (limits(car.spec).brake * 1.1);
+    const soon = this.pace(me.s + v * 0.35 + 2), ease = Math.max(0, (Math.min(limit, 99) ** 2 - soon ** 2) / (2 * (v * 0.35 + 2))) / (limits(car.spec, car.surface).brake * 1.1);
     controls.brake = speed > limit + 0.4 ? Math.min(clamp((speed - limit) * 0.3 + ease, 0, 1), clamp(1.1 * trail(this.load), 0.1, 1), clamp((1.15 - loose) * 2.5, 0, 1)) : 0;
     controls.throttle = controls.brake > 0 ? 0 : Math.min(clamp((limit - speed) * 0.6, 0, 1), clamp(1.3 * Math.sqrt(Math.max(1 - this.load ** 2, 0)), 0.15, 1), clamp((1.3 - loose) * 2.5, 0, 1));
     if (Math.abs(angle) > 1.2) controls.throttle = Math.min(controls.throttle, speed < 5 ? 0.6 : 0);
@@ -163,17 +163,17 @@ export class AiDriver {
     const angle = turnTo(road - car.heading), move = car.body.linvel(), fast = Math.max(v, 7);
     // Chạy đủ nhanh thì so hướng đang trôi thật của xe chứ không phải hướng mũi, vì ôm cua thì mũi xe luôn chếch vào trong.
     const course = turnTo(road - (v > 5 ? Math.atan2(move.x, move.z) : car.heading)), off = clamp(side(me.s) - me.side, -2.2, 2.2);
-    const most = 1.02 * G * Math.min(spec.frontGrip, spec.rearGrip) / (fast * fast);
+    const frontGrip = spec.frontGrip * car.surface, rearGrip = spec.rearGrip * car.surface, most = 1.02 * G * Math.min(frontGrip, rearGrip) / (fast * fast);
     const wish = clamp(bend + 2 * DAMP * RATE * clamp(course - bend * v * PREVIEW, -0.6, 0.6) / fast + RATE * RATE * off / (fast * fast), -most, most);
     // Lốp chỉ sinh lực ngang khi trượt một góc: bẻ thêm phần chênh giữa góc trượt trước và sau.
     const pull = wish * v * v / G, slip = (grip: number) => Math.asin(clamp(pull / grip, -0.98, 0.98)) * 2 / Math.PI * spec.peakSlip * Math.PI / 180;
     const lag = wish * v - car.body.angvel().y, bite = Math.max(car.wheels[0]!.slip, car.wheels[1]!.slip);
     // Lốp trước đã tới đỉnh bám thì bẻ thêm cũng vô ích.
     this.trim = v < 8 ? 0 : clamp(this.trim * (1 - 1.2 * dt) + (bite > 0.95 && lag * wish > 0 ? 0 : 1.6 * lag * dt), -0.05, 0.05);
-    const wheel = this.trim + wish * (spec.frontAxle + spec.rearAxle) + slip(0.9 * spec.frontGrip) - slip(0.9 * spec.rearGrip) + YAW * lag;
+    const wheel = this.trim + wish * (spec.frontAxle + spec.rearAxle) + slip(0.9 * frontGrip) - slip(0.9 * rearGrip) + YAW * lag;
     // Đang bị đẩy ra ngoài cua thì nhấc chân ga cho xe ôm lại.
     this.wide = Math.max(off * Math.sign(bend) - 0.35, 0) * Math.min(Math.abs(bend) * 80, 1);
-    this.load = Math.min(Math.abs(pull) / Math.min(spec.frontGrip, spec.rearGrip), 1);
+    this.load = Math.min(Math.abs(pull) / Math.min(frontGrip, rearGrip), 1);
     // Đường nằm ở sau lưng (vừa quay vòng): bẻ hết lái mà quay lại.
     controls.steer = Math.abs(angle) > 1.6 ? Math.sign(angle) : clamp(wheel / car.steerRange, -1, 1);
     return angle;
