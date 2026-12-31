@@ -2,7 +2,7 @@
 
 Cập nhật: 2026-12-31
 
-**Đang ở:** GĐ4 phần B đã làm xong trên nhánh `gd4b-nha`, chờ duyệt, chưa gộp vào `main`. Phần A đã duyệt và gộp vào `main` ngày 2026-12-30.
+**Đang ở:** GĐ4 phần C trên nhánh `gd4c-thoi-tiet`. Phần A, B đã duyệt và gộp vào `main`.
 
 | Giai đoạn | Trạng thái |
 | --- | --- |
@@ -12,8 +12,8 @@ Cập nhật: 2026-12-31
 | GĐ3 phần A: luật đua, tính giờ, menu | Xong |
 | GĐ3 phần B: đua với AI | Xong, tag `gd3-done`, đã duyệt 2026-12-30 |
 | GĐ4 phần A: ánh sáng, mặt đường, cây, mặt hồ | Xong, đã duyệt 2026-12-30, đã gộp vào `main` |
-| GĐ4 phần B: sửa cây và nắng, mặt tiền nhà, công trình riêng, nút đo | Xong trên `gd4b-nha`, chờ duyệt |
-| GĐ4 phần C: hoàng hôn, đêm, mưa | Chưa bắt đầu |
+| GĐ4 phần B: sửa cây và nắng, mặt tiền nhà, công trình riêng, nút đo | Xong, đã duyệt, đã gộp vào `main` ngày 2026-12-31 |
+| GĐ4 phần C: hoàng hôn, đêm, mưa, sức sống đường phố | Đang làm |
 | GĐ5, GĐ6 | Chưa bắt đầu |
 
 ## Máy
@@ -52,7 +52,7 @@ Mục 4: Cài đặt có "Đo hiệu năng" (`src/core/bench.ts`): 60 giây đua
 - Tải lần đầu 29,6 MB. Tab game 270 đến 430 MB, không tăng dần qua 20 lần vào ra và 10 cuộc đua.
 - 148/148 test, `verify` ĐẠT, tường trùng mặt 0 m, va chạm và đường trùng từng byte với trước phần B, 3/3 cuộc đua AI đủ xe về đích.
 - Trong Chrome: `drive-test` cả bốn phần, `race-test` các phần `menu`, `dua`, `luat`, `doixe`, `ram`, `ai`, `ramai`, `do` đều đạt.
-- **Còn hỏng: `race-test vaxe` lúc đạt lúc không** (phần B hỏng 4/4 lần, bản `main` cũ hỏng 2/4 lần). Đối thủ xếp ngẫu nhiên nên cú húc mỗi lần một khác; hai điều kiện "dính dưới 5 giây" và "mất tốc độ" không ổn định. Mã vật lý và đua không đổi ở phần B. Nên sửa bài thử cho xếp xe cố định rồi mới kết luận được.
+- **Bài húc xe `race-test vaxe`: lỗi của bài thử, đã sửa.** Xếp xe cố định, cùng hạt ngẫu nhiên, số bước vật lý mỗi khung cố định: 10/10 trên `main`, 10/10 trên `gd4b-nha`, 20 lần trùng nhau tới từng vị trí xe và trùng cả bản mô phỏng (cùng mã băm -24177991). Bài cũ hỏng vì hai lẽ: "dính nhau" đo bằng khoảng cách tâm xe dưới 4,75 m nên tính cả lúc chạy song song (cách xếp 18: "sát nhau" 6,2 giây nhưng chạm thật chỉ 0,85 giây); "mất tốc độ" so tốc độ thấp nhất trước và sau trong khi vẫn đạp ga. Bài mới (`scripts/bump-check.mjs`) đo chạm thật, lực, và xe có rời nhau sau khi phanh. `tests/bump.test.ts` chạy 20 cách xếp khác nhau đều đạt; hàn cứng hai xe lại thì bài thử báo dính.
 - Bài RAM bắt được 12 lưới cây mẫu nằm lại trên card sau khi chụp ảnh cây xa, đã giải phóng.
 
 ### Còn giả ở phần B

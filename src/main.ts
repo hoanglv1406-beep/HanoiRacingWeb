@@ -74,7 +74,8 @@ declare global {
     };
     /** Cho scripts/race-test.mjs theo dõi menu và cuộc đua. */
     __race?: { state(): RaceState; /** Chạy vật lý nhanh gấp mấy lần để thử cho mau. Đồng hồ đua đếm theo bước vật lý nên kết quả không đổi. */ speed: number; /** Cho vòng tự chạy được lập kỷ lục, để thử việc lưu kỷ lục. */ allowPilotRecord(): void;
-      /** Đua với AI: giao xe người chơi cho máy lái, và đặt nhanh lựa chọn trong menu. */ pilot(): void; choose(level: Settings["level"], mixed: boolean): void };
+      /** Đua với AI: giao xe người chơi cho máy lái, và đặt nhanh lựa chọn trong menu. */ pilot(): void; choose(level: Settings["level"], mixed: boolean): void;
+      /** Cho bài thử lặp lại y hệt: hạt giống xếp xe, mỗi khung hình đúng một bước vật lý (nhân với `speed`), và việc làm sau mỗi bước. */ seed?: number; lockstep?: boolean; onStep?: (race: Race) => void };
   }
 }
 
@@ -293,7 +294,7 @@ async function start(status: HTMLElement, help: HTMLElement, loading: HTMLElemen
   /** Một cuộc đua mới: xe đối thủ mới, xáo lại thứ tự và tính cách. */
   const startRace = () => {
     endRace(); colliders.pin(loop.points.filter((_, i) => i % 20 === 0).map(([x, , z]) => ({ x, z })));
-    race = new Race(track, world, car, model, CARS, (each) => lines.get(each.id)!, { level: settings.level, mixed: settings.mixed });
+    race = new Race(track, world, car, model, CARS, (each) => lines.get(each.id)!, { level: settings.level, mixed: settings.mixed, ...(window.__race?.seed === undefined ? {} : { seed: window.__race.seed }) });
     rivals = race.racers.filter(({ you }) => !you).map((racer) => ({ id: racer.model.id, name: racer.name, car: racer.car, color: new THREE.Color(racer.color), pose: new Pose() }));
     settle();
   };
@@ -500,6 +501,7 @@ async function start(status: HTMLElement, help: HTMLElement, loading: HTMLElemen
       if (race) {
         const meeting = race;
         frames.time("physics", () => { meeting.drive(STEP, controls); world.step(); meeting.step(STEP); });
+        window.__race!.onStep?.(meeting);
         rivals.forEach((rival, i) => effects.trace(rival.car, i + 1));
         announce(meeting);
         tuned ||= !isStock(spec, model.spec);
@@ -553,7 +555,7 @@ async function start(status: HTMLElement, help: HTMLElement, loading: HTMLElemen
       if (bench.stage === "idle") { input.poll(false); return; } // giữ nguyên hình cuối
     }
     if (menu.open) menu.poll(now); else input.poll(driving);
-    const moving = paused ? 0 : dt;
+    const moving = paused ? 0 : window.__race!.lockstep ? STEP : dt;
     for (let i = 1; i < (rehearsal === "đang chạy" ? REHEARSAL_SPEED : window.__race!.speed); i += 1) advance(moving);
     const share = advance(moving);
     pose.blend(car.previous, car.current, share);

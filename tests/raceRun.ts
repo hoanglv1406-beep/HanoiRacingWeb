@@ -19,7 +19,7 @@ let ground: ((file: string) => GroundMesh) | null = null;
 export interface RaceOptions { level: Level; mixed?: boolean; mine?: string; seed: number; rivals?: number; seconds?: number;
   /** Người lái xe người chơi. Bỏ trống thì máy lái cùng độ khó. */
   player?: (race: Race, t: number) => Controls;
-  each?: (race: Race, t: number) => void }
+  each?: (race: Race, t: number, world: RAPIER.World) => void }
 
 /** Đo độc lập với trọng tài: chiếu vị trí xe lên các điểm tim đường quanh chỗ cũ, cộng dồn quãng đường. */
 class Odometer {
@@ -58,7 +58,7 @@ export async function runRace({ level, mixed = false, mine = "sport", seed, riva
     const began = performance.now();
     race.drive(STEP, player ? player(race, t) : NO_INPUT); world.step(); race.step(STEP);
     physics += performance.now() - began;
-    each?.(race, t); race.events.length = 0;
+    each?.(race, t, world); race.events.length = 0;
     let touching = false;
     for (const r of race.racers) {
       const w = watch.get(r)!, { x, y, z } = r.car.current.position, was = w.total;
