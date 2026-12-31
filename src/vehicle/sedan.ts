@@ -6,6 +6,7 @@ export const SEDAN: CarSpec = {
   shape: {
     halfWidth: 0.86, nose: 2.17, tail: 2.19, hullHeight: 0.5, cabin: { halfWidth: 0.64, halfHeight: 0.3, halfLength: 1.2, y: 0.98, z: -0.25 },
     chase: { distance: 5.9, height: 1.15 }, hoodEye: [0, 1.15, 0.95], cabinEye: [0.32, 1.1, -0.02],
+    windshield: { base: [0.905, 0.99], top: [1.285, 0.2], halfBase: 0.7, halfTop: 0.69, blade: 0.82, pivots: [0.6, 0.02], still: { material: "Paint", low: [-0.7, 0.82, 0.86], high: [0.67, 0.99, 1.11] } },
   },
   mass: 1420, massHeight: 0.52, massForward: 0.12,
   wheelRadius: 0.308, halfTrack: 0.698, frontAxle: 1.301, rearAxle: 1.301,

@@ -10,6 +10,8 @@ const LOAD_RADIUS = 700;
 /** Xa hơn bán kính tải để đi qua lại ranh giới không tải đi tải lại. */
 const KEEP_RADIUS = 850;
 const PARALLEL = 4;
+/** Vạch kẻ rộng 10 đến 15 cm: xa hơn chừng này mét thì nhỏ hơn một điểm ảnh, bỏ đi đỡ khoảng 10 lượt vẽ. */
+const MARKING_RADIUS = 260;
 /** Cách mép công trình chừng này mét thì đổi sang bản đơn giản. */
 const MONUMENT_NEAR = 130;
 
@@ -23,6 +25,8 @@ export class TileStreamer {
   private readonly loaded = new Map<string, THREE.Object3D>();
   private readonly pending = new Set<string>();
   private wanted = new Set<string>();
+  /** Số lần tải hỏng liên tiếp, và lúc được thử lại. */
+  trouble = 0; private retryAt = 0;
 
   constructor(private readonly manifest: Manifest, private readonly base: string, private readonly materials: Record<SurfaceName, THREE.Material>) {}
 
@@ -83,7 +87,9 @@ export class TileStreamer {
       this.release(object);
       this.loaded.delete(file);
     }
+    for (const { file, distance } of near) this.loaded.get(file)?.traverse((node) => { if (node.name === "marking") node.visible = distance < MARKING_RADIUS; });
     near.sort((a, b) => a.distance - b.distance);
+    if (performance.now() < this.retryAt) return;
     for (const { file, distance } of near) {
       if (distance >= LOAD_RADIUS || this.pending.size >= PARALLEL) break;
       if (!this.loaded.has(file) && !this.pending.has(file)) void this.load(file);
@@ -96,10 +102,10 @@ export class TileStreamer {
       const object = await this.fetch(file);
       // Trong lúc tải, camera có thể đã đi mất.
       if (!this.wanted.has(file)) { this.release(object); return; }
-      this.loaded.set(file, object);
+      this.loaded.set(file, object); this.trouble = 0;
       this.group.add(object);
     } catch (error) {
-      console.error(`Không tải được ô ${file}`, error);
+      console.error(`Không tải được ô ${file}`, error); this.trouble += 1; this.retryAt = performance.now() + 1500;
     } finally {
       this.pending.delete(file);
     }

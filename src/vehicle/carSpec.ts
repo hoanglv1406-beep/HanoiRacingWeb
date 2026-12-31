@@ -9,6 +9,10 @@ export interface CarShape {
   cabin: { halfWidth: number; halfHeight: number; halfLength: number; y: number; z: number };
   /** Camera: khoảng cách và độ cao khi nhìn từ sau, mắt trên nắp capo và trong xe [ngang, cao, dọc]. */
   chase: { distance: number; height: number }; hoodEye: [number, number, number]; cabinEye: [number, number, number];
+  /** Kính lái, để vẽ giọt mưa và cần gạt: [cao, dọc] của mép dưới và mép trên ở giữa xe, nửa bề ngang hai mép, chiều dài cần, chỗ đặt trục (+ là bên trái). */
+  windshield: { base: [number, number]; top: [number, number]; halfBase: number; halfTop: number; blade: number; pivots: [number, number];
+    /** Cần gạt đúc sẵn trong mô hình: tên vật liệu và hộp bao [thấp nhất, cao nhất]. Ngồi trong xe lúc mưa thì ẩn đi, nhường cho cần đang chạy. */
+    still: { material: string; low: [number, number, number]; high: [number, number, number] } };
 }
 
 export interface CarSpec {
@@ -70,7 +74,7 @@ export const TUNE_GROUPS: TuneGroup[] = [
     row("rearGrip", "Bám sau", 0.4, 2, 0.01, "Giảm: đuôi dễ văng. Tăng: xe đầm, khó drift."),
   ] },
   { title: "Drift", rows: [
-    row("handbrakeForce", "Lực phanh tay", 0, 15000, 100, "Tăng: nhấn Space thì xe chậm lại nhiều hơn."),
+    row("handbrakeForce", "Lực phanh tay", 0, 15000, 100, "Tăng: kéo phanh tay thì xe chậm lại nhiều hơn."),
     row("handbrakeGrip", "Bám còn lại khi kéo phanh tay", 0.05, 1, 0.01, "Giảm: đuôi văng mạnh và nhanh hơn."),
     row("gripRecovery", "Độ hồi bám (giây)", 0, 1.5, 0.05, "Thời gian đuôi xe bám lại sau khi nhả Space. Dài thì drift lâu hơn."),
     row("slideLimit", "Góc văng tối đa (độ)", 8, 90, 1, "Đuôi văng tới gần góc này thì tự bám lại. 90 là không giới hạn, để drift dài."),

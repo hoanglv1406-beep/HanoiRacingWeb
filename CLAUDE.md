@@ -29,6 +29,8 @@ Chỉ Claude Code làm. Kế hoạch ở `PLAN.md`, trạng thái ở `PROGRESS.
 - Ưu tiên CC0, ghi nguồn. Xe hư cấu, không dùng tên hay logo hãng thật.
 
 ## Lệnh
+- `choi-game.bat` (bấm đúp): chạy bản build ở `http://127.0.0.1:4180`, tự dựng lại khi mã mới hơn `dist`. Phần chính ở `scripts/choi-game.mjs`.
+- Bản trên mạng: `https://hoanglv1406-beep.github.io/HanoiRacingWeb/`, `.github/workflows/pages.yml` tự dựng lại mỗi khi `main` được đẩy lên. Trang nằm trong thư mục con nên đường dẫn trong mã phải qua `import.meta.env.BASE_URL`. `node scripts/web-test.mjs [địa chỉ]` (1 phút): mở bản đó trong Chrome, bắt file thiếu và lỗi console.
 - `npm run dev`: chạy game để xem.
 - `npm run typecheck`, `npm test`, `npm run build`.
 - `npm run map`: dựng lại map từ dữ liệu gốc và kiểm tra (cần `.venv`, xem `scripts/map.mjs`). `node scripts/shots.mjs`: chụp ảnh và đo FPS GĐ1, cần `npm run build` trước. `node scripts/loop-shots.mjs`: chụp dọc tuyến đua ở tầm mắt 1,2 m.
@@ -47,6 +49,12 @@ Chỉ Claude Code làm. Kế hoạch ở `PLAN.md`, trạng thái ở `PROGRESS.
 - `node scripts/sky-test.mjs` (1 phút): đổi trời 12 lần không rò, tải khi chọn, kỷ lục khô và ướt riêng. `nhanh.mjs` nhận thêm `troi:dem`, `trongxe`, `vaodua`.
 - Đua AI đường ướt: `RACES=easy:1:uot,normal:2:uot,hard:3:uot npx vitest run tests/races.test.ts`.
 - Bày lại đồ vỉa hè, khán giả: `tools/map/street.py` (15 giây, cần `houses.py` đã chạy). Chỉ dựng lại đá và cỏ đảo Tháp Rùa: `tools/map/dress.py dao`. Vẽ lại bên trong cửa hàng: `node scripts/build-shops.mjs` rồi `node scripts/build-textures.mjs shop_c`.
+- Âm thanh: `node scripts/fetch-sounds.mjs` (tải bản gốc CC0, một lần), `.venv/Scripts/python tools/audio/build.py [may|nen|duong|va|nhac]` (1,5 phút nếu dựng hết), `tools/audio/check.py` (đo chỗ nối, độ to), `node scripts/sound-test.mjs` (30 giây, đo bàn trộn). Bàn trộn: `src/audio/mixer.ts`. Trang nghe thử: `/nghe-thu.html`. Claude không nghe được: đổi tiếng nào phải nhờ người dùng nghe lại.
+- Khung hình khựng: `node scripts/khung.mjs [lượt]` chia khung lỡ nhịp cho game, dọn bộ nhớ, trình duyệt, máy; `node scripts/khung-cpu.mjs [lượt] [mức] [ca4] [nong] [cham:2]` đo kèm tốc độ CPU của máy; `node scripts/luot-ve.mjs medium|high [trời]` tìm chỗ nhiều lượt vẽ nhất trên trọn vòng.
+- `node scripts/choi-lau.mjs [phút] [mức]`: chơi tự động liên tục (mặc định 20 phút), đổi 3 xe, 4 kiểu trời, 3 chế độ, theo dõi RAM và lỗi. Khi đo FPS đừng dùng máy: cửa sổ thử không ở phía trước thì Windows đẩy sang nhân tiết kiệm điện, 1% thấp tụt còn 27 đến 70. `keepFront` trong `scripts/browser.mjs` đưa cửa sổ lên trước và ghi tỉ lệ; số đo chỉ đáng tin khi ghi 100%.
+- `node scripts/ram-tung-viec.mjs troi|xe|dua|lai|yen|va [số đợt]`: lặp từng việc, đo RAM riêng từng tiến trình Chrome để tìm chỗ rò.
+- `node scripts/gd5-giao-dien.mjs lan-dau|loi|co-chu` (mỗi phần dưới 1 phút, cần `npx vite build`): lần chơi đầu, học lái, đổi phím, báo lỗi, cỡ chữ. `scripts/browser.mjs` bỏ qua lần chơi đầu trừ khi `first: true`.
+- `node scripts/gd5-hinh.mjs <thư mục> den ai bac can` (1 phút, cần `npx vite build`): chụp đèn hậu, đêm ở đầu bắc hồ, cần gạt. Thêm đèn đường ở chỗ tối trên tuyến đua: `tools/map/lamps.py`.
 - `node scripts/street-test.mjs` (45 giây): húc đồ vỉa hè, về chỗ cũ, rào khán giả. `node scripts/cpu-cost.mjs [mức] [mét]`: mỗi thành phần tốn bao nhiêu ms CPU.
 - `npm run smoke -- chrome nvidia`: mở cửa sổ test, in tên GPU, FPS, lỗi console, chụp ảnh vào `artifacts/`, rồi tự tắt. Bỏ `nvidia` để kiểm tra GPU mặc định của trình duyệt. Thay `chrome` bằng `edge` để thử Edge.
 - Số đo FPS chỉ có giá trị khi kết quả ghi `"vendor": "nvidia"`.

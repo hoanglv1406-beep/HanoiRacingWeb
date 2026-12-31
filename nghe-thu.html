@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" href="data:," />
+    <title>Nghe thử âm thanh, Hà Nội Racing</title>
+    <link rel="stylesheet" href="/src/ui/listen.css" />
+  </head>
+  <body>
+    <main>
+      <h1>Nghe thử âm thanh</h1>
+      <p id="notice"><b>Chưa có ai nghe các tiếng này.</b> Claude dựng và kiểm tra bằng số đo (chỗ nối vòng lặp, độ to, vỡ tiếng), không nghe được. Bạn nghe từng tiếng, chọn Được hoặc Sửa, ghi điều chưa ổn, rồi bấm Chép kết quả ở cuối trang và gửi lại.</p>
+      <div id="list" aria-live="off"><p>Đang tải âm thanh</p></div>
+      <footer><button id="copy" type="button">Chép kết quả</button><button id="stop" type="button">Dừng mọi tiếng</button><span id="count" role="status"></span><textarea id="text" rows="6" hidden aria-label="Kết quả để chép"></textarea></footer>
+    </main>
+    <script type="module" src="/src/audio/listen.ts"></script>
+  </body>
+</html>

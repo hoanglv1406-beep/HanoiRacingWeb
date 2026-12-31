@@ -2,7 +2,7 @@
 
 Cập nhật: 2026-12-31
 
-**Đang ở:** GĐ4 phần C trên nhánh `gd4c-thoi-tiet`. Phần A, B đã duyệt và gộp vào `main`.
+**Đang ở:** GĐ5 đã gộp vào `main`, tag `gd5-done`, đưa lên GitHub Pages theo yêu cầu người dùng ngày 2026-12-31. GĐ6 chưa bắt đầu.
 
 | Giai đoạn | Trạng thái |
 | --- | --- |
@@ -13,8 +13,9 @@ Cập nhật: 2026-12-31
 | GĐ3 phần B: đua với AI | Xong, tag `gd3-done`, đã duyệt 2026-12-30 |
 | GĐ4 phần A: ánh sáng, mặt đường, cây, mặt hồ | Xong, đã duyệt 2026-12-30, đã gộp vào `main` |
 | GĐ4 phần B: sửa cây và nắng, mặt tiền nhà, công trình riêng, nút đo | Xong, đã duyệt, đã gộp vào `main` ngày 2026-12-31 |
-| GĐ4 phần C: hoàng hôn, đêm, mưa, sức sống đường phố | Xong trên nhánh `gd4c-thoi-tiet`, chờ duyệt, chưa gộp |
-| GĐ5, GĐ6 | Chưa bắt đầu |
+| GĐ4 phần C: hoàng hôn, đêm, mưa, sức sống đường phố | Xong, đã duyệt, đã gộp vào `main`, tag `gd4-done` |
+| GĐ5 Hoàn thiện | Xong, đã gộp vào `main`, tag `gd5-done`, có bản chơi trên mạng. Âm thanh chưa có ai nghe |
+| GĐ6 | Chưa bắt đầu |
 
 ## Máy
 - i5-12450H (8 nhân, 12 luồng), RAM 7,7 GB dùng được, Intel UHD + RTX 4050 Laptop 6 GB, ổ C trống 210 GB.
@@ -22,6 +23,48 @@ Cập nhật: 2026-12-31
 - Thư viện bản đồ Python (pyproj, shapely, rasterio, scipy, overturemaps...) đều có bản cài sẵn cho Python 3.14; đã cài vào `.venv`, danh sách ở `tools/map/requirements.txt`.
 
 - Chrome đã chạy mặc định trên RTX 4050 (người dùng đã đổi trong Windows Settings).
+
+## GĐ5: nhật ký từng mục
+Mục 1, lỗi hình (ảnh ở `artifacts/gd4/truoc-sau/5-*`, chụp lại bằng `node scripts/gd5-hinh.mjs truoc-sau den ai bac can`):
+- Đèn hậu: chỗ đặt quầng đỏ đo trên chính lưới đèn của từng xe (`lampPoints` trong `carView.ts`), theo cả độ nghiêng của thân. Lúc phanh dải đèn sáng gấp khoảng 4 lần. Xe AI dùng chung số đo, và nay có đèn hậu khi trời tối.
+- Đêm: `tools/map/lamps.py` tính độ rọi dọc tuyến đua, chỗ nào dưới 0,5 thì thêm cột ở vỉa hè gần nhất: 24 cột, đoạn tối giảm từ 23% xuống 0%. Cột nằm ngoài hành lang đua, có va chạm như cột cũ. Vị trí theo quy tắc, không phải khảo sát. Màu vệt sáng lấy đúng màu bóng đèn.
+- Cần gạt: ẩn cần đúc sẵn khi ngồi trong xe lúc mưa, tấm mưa nằm đúng mặt kính lái thật của từng xe, mỗi giọt hỏi lần gạt cuối qua tâm nó.
+- Hai cổng ở hai đầu cầu Thê Húc: vết ố trong shader bị kéo dọc 6 lần, nay đều hai chiều; đá đổi từ xám lam sang xám ấm.
+- Sửa kèm: chọn lại đúng kiểu trời đang dùng làm lần đổi sau bị kẹt (`weather.ts`).
+
+Mục 2, âm thanh. **Chưa có ai nghe tiếng nào.** Mới kiểm tra bằng số; trang `/nghe-thu.html` có 42 mục để người dùng duyệt.
+- Máy: mỗi xe 6 mức vòng tua x 2 (đạp ga, nhả ga), tự tổng hợp từ từng nhịp nổ qua ống xả (thể thao 8 máy, sedan 4 máy, SUV 6 máy). Mọi lớp chung một nguồn vòng tua nên trộn không bị phách (xem phổ trong `artifacts/gd5/am-thanh`). Có tiếng sang số riêng từng xe.
+- Xe AI: 3 xe gần nhất, theo vị trí, khoảng cách, hiệu ứng Doppler. Lốp rít, đường ướt, gió, va chạm, vỉa hè, phố, chim, côn trùng, mưa, khán giả, nhạc menu. Trong xe tiếng đục hơn: độ sáng 357 Hz so với 819 Hz ngoài xe.
+- Âm lượng riêng: tổng, động cơ, hiệu ứng, nhạc; nút tắt nhạc.
+- Số đo: tổng 2,16 MB; 6 xe cùng chạy đỉnh 0,83, húc liên tục đỉnh 0,91, không chạm trần; không có tiếng "tách"; tốn 0,19 ms CPU mỗi khung.
+- `node scripts/fetch-sounds.mjs`, `tools/audio/build.py`, `tools/audio/check.py`, `node scripts/sound-test.mjs`. Bàn trộn ở `src/audio/mixer.ts`.
+
+Mục 3, trải nghiệm (kiểm tra bằng `node scripts/gd5-giao-dien.mjs lan-dau`, `loi`, `co-chu`):
+- Màn hình tải: ảnh Tháp Rùa chụp trong game (`public/ui/ho-guom.webp`, 89 KB), thanh tiến độ có phần trăm.
+- Đổi phím: `src/vehicle/bindings.ts`, mỗi lệnh hai phím và một nút tay cầm. Trùng thì báo, bấm lần nữa thì hai lệnh đổi phím cho nhau. Esc luôn tạm dừng nên không thể tự khóa mình. Bảng lưu hỏng thì về mặc định.
+- Lần đầu chơi: mời học lái 4 bước (`src/ui/lesson.ts`), mỗi bước tự qua khi làm được, bỏ qua được cả bài hay từng bước, học lại từ menu.
+- Tự chọn đồ họa (`src/core/autoQuality.ts`): chạy cảnh 6 xe sau màn hình tải, đo CPU và card riêng, chọn mức cao nhất tốn dưới 10 ms. Cách đầu tiên (ép CPU chờ card) cho số sai gấp đôi nên đã bỏ. Người đã có cài đặt cũ thì giữ nguyên mức cũ; bấm "Tự chọn đồ họa theo máy" trong Cài đặt để đo.
+- Mất tiêu điểm hay đổi tab thì tạm dừng ở mọi chế độ. Mất mạng, mất WebGL, lỗi giữa chừng: có bảng báo tiếng Việt và nút Tải lại (`src/ui/trouble.ts`).
+- Chữ nhỏ nhất 14 px, không tràn ở 1366x650, 1366x768, 1920x1080.
+
+Mục 4, hiệu năng:
+- Vì sao 1% thấp lúc 70 lúc 138: màn hình 144 Hz, mỗi khung chỉ có 6,9 ms, lỡ một nhịp là thành 13,9 ms (72 FPS). Dưới 1% số khung lỡ nhịp thì ra khoảng 137, quá 1% thì tụt về khoảng 70, gần như không có số ở giữa. Game chỉ cần khoảng 3 ms.
+- Lỡ nhịp là do CPU của máy lúc nhanh lúc chậm, không phải do game. Bằng chứng: cùng bài đo, lúc 18:36 phần vẽ tốn 5,08 ms, 1% thấp 70; lúc 18:57 tốn 2,52 ms, 1% thấp 136. Bắt máy bận việc khác: xung CPU từ 182% xuống 140% xung gốc, 1% thấp 53 đến 67. Cho Chrome giả lập CPU chậm 2 lần: 54 đến 60. Ghi vết 4 lượt, 6.890 khung: không khung nào lỡ nhịp vì dọn bộ nhớ hay vì trình duyệt. Không có bằng chứng do game nên không sửa gì. Công cụ: `scripts/khung.mjs`, `scripts/khung-cpu.mjs`, số thô ở `artifacts/gd5/khung-cpu.txt`.
+- 6 xe đua, 1% thấp ở trưa, hoàng hôn, đêm, mưa: Vừa 128, 137, 138, 130; Cao 130, 136, 138, 135.
+- Lượt vẽ nhiều nhất trên trọn vòng, trộn ba loại xe (`scripts/luot-ve.mjs`): Vừa từ 298 còn 287, Cao từ 339 còn 329, tam giác dưới 1,6 triệu. Đã bỏ vạch kẻ đường ở xa hơn 260 m và nội thất xe trong ảnh soi vũng nước.
+
+Bản trên mạng: https://hoanglv1406-beep.github.io/HanoiRacingWeb/, dựng bằng `.github/workflows/pages.yml` mỗi lần đẩy `main`. Kiểm tra bằng `node scripts/web-test.mjs`; vào menu lần đầu tải 34,7 MB.
+
+Mục 5, bản chơi: `choi-game.bat` (gọi `scripts/choi-game.mjs`) và `README.md`. Đã thử: mở mới, tự dựng lại khi mã mới hơn, mở lần hai thì chỉ mở lại trình duyệt, cổng 4180 bận thì sang 4181 và báo kỷ lục lưu riêng theo cổng, đóng là tắt.
+
+Kiểm tra cuối:
+- Đạt: 172 test, 30/30 cuộc đua AI mô phỏng, 16 bài nghiệm thu trong trình duyệt. Riêng `race-test ramai` lần đầu báo hỏng vì đòi số sự kiện bằng hệt nhau; số này nhấp nhô 188 đến 191 rồi về 188, không phải rò, nên đã nới cho chênh 3 và chạy lại đạt.
+- 6 xe, 1% thấp ở trưa, hoàng hôn, đêm, mưa: Vừa 115, 130, 139, 139; Cao 137, 118, 137, 132. Tối đa Vừa 269 lượt vẽ, Cao 312 lượt vẽ và 1,71 triệu tam giác.
+- Chơi tự động 20 phút, 30 lượt, 3 xe, 4 kiểu trời, 3 chế độ: không văng, 0 lỗi console, 144 FPS, 1% thấp 110 đến 139.
+- Lần chạy 20 phút đầu tiên 1% thấp tụt còn 27 đến 70. Nguyên nhân: có cửa sổ khác ở phía trước, Windows xếp Chrome sang bốn nhân tiết kiệm điện. Đưa cửa sổ game lên trước thì hết, cùng máy, cách nhau 2 phút: 70 lên 140. Đây cũng là một nguyên nhân có thật của việc 1% thấp dao động ở mục 4.
+- RAM: bộ nhớ JS phẳng (28 rồi 22 đến 24 MB). Tổng RAM trình duyệt trong bài 20 phút nhích từ 1.317 lên 1.431 MB, thấp hơn lúc mới mở (1.621). Lặp riêng từng việc (đổi trời, đổi xe, vào ra cuộc đua, lái, đua kèm húc xe 12 đợt trong 9 phút) đều phẳng, nên không tìm thấy chỗ rò trong game; chưa giải thích được hết phần nhích đó.
+- Tải lần đầu 34,7 MB, trong đó tiếng 2,16 MB.
+- `choi-game.bat` từ thư mục trống lấy từ git (tên có dấu cách): tự cài gói, tự dựng, vào được game sau 32 giây. Bấm đúp lần sau: 2 giây, trình duyệt tự mở; bấm X thì máy chủ tắt, không còn tiến trình node.
 
 ## GĐ4 phần C: nhật ký từng mục
 Đo như phần B: 6 xe thể thao, 20 giây, mức Vừa, 1080p. Ảnh thử ở `artifacts/gd4c/`.
@@ -262,7 +305,7 @@ Cùng một cua bán kính 25 m: vào 40 km/h bám đúng đường (lệch 0 m,
 
 ### Mã nguồn xe
 - `src/vehicle/sportCar.ts`, `sedan.ts`, `suv.ts`: toàn bộ thông số từng xe, kiểu dữ liệu ở `carSpec.ts`. Bảng F2 sửa trực tiếp, bấm "Lưu" thì nhớ trong localStorage; bấm "Chép" rồi dán vào file để giữ vĩnh viễn.
-- `vehicle.ts`: Rapier chỉ dò tia bánh xe và tính giảm xóc (đã đặt ma sát của nó bằng 0); lực lốp tự tính theo từng bánh, đường cong bám ở `tires.ts`. Cú va được ghi vào `events`, `view/effects.ts`, `view/carAudio.ts`, `view/driveCamera.ts` đọc để làm hiệu ứng.
+- `vehicle.ts`: Rapier chỉ dò tia bánh xe và tính giảm xóc (đã đặt ma sát của nó bằng 0); lực lốp tự tính theo từng bánh, đường cong bám ở `tires.ts`. Cú va được ghi vào `events`, `view/effects.ts`, `audio/mixer.ts`, `view/driveCamera.ts` đọc để làm hiệu ứng.
 - `src/world/colliders.ts` và `tools/map/colliders.py`: mặt đường, vỉa hè, cầu lấy từ mesh GLB; nhà là 9.549 khối lồi; tường vô hình quanh hồ, sông, ao và mép map. Nạp ô trong 150 m, bỏ ô ngoài 200 m, dựng dần từng ít một mỗi bước.
 - `autopilot.ts`: tự lái theo `race_loop.json`, dùng lại cho AI ở GĐ3.
 - `scripts/build-car.mjs`: dựng mô hình xe từ bản gốc CC BY 4.0, gỡ logo.
@@ -324,4 +367,3 @@ Khoảng trống bằng 30 m nghĩa là tia đo chạy vào phố bên, không p
 ## Còn tồn đọng
 - Thiếu đê sông Hồng, chiều cao nhà là ước lượng: xem `DATA_GAPS.md`.
 - Biển số xe để trống; ảnh phản chiếu trên sơn là trời thật nhưng dãy nhà giả lập.
-- Âm thanh mới có tiếng va và lốp rít tạm thời, chưa có tiếng máy: GĐ5.

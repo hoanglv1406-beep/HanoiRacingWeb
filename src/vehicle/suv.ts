@@ -6,6 +6,7 @@ export const SUV: CarSpec = {
   shape: {
     halfWidth: 0.92, nose: 2.24, tail: 2.37, hullHeight: 0.62, cabin: { halfWidth: 0.7, halfHeight: 0.38, halfLength: 1.6, y: 1.26, z: -0.5 },
     chase: { distance: 6.3, height: 1.4 }, hoodEye: [0, 1.48, 0.95], cabinEye: [0.42, 1.42, 0.0],
+    windshield: { base: [1.23, 1.01], top: [1.6, 0.4], halfBase: 0.69, halfTop: 0.78, blade: 0.69, pivots: [0.6, 0.02], still: { material: "Paint", low: [-0.7, 1.12, 0.88], high: [0.65, 1.3, 1.14] } },
   },
   mass: 2150, massHeight: 0.66, massForward: 0.05,
   wheelRadius: 0.374, halfTrack: 0.729, frontAxle: 1.365, rearAxle: 1.365,

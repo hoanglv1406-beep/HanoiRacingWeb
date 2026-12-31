@@ -41,6 +41,8 @@ export class Weather {
   /** Xong khi kiểu trời chọn sau cùng đã hiện. Bấm liên tục thì chỉ tải cái cuối. */
   choose(id: SkyId): Promise<void> {
     this.wanted = id;
+    // Đã đúng kiểu trời thì không tạo việc nào: hàm async bên dưới sẽ xong ngay trước khi gán, và `job` kẹt lại mãi.
+    if (!this.job && this.current === id) return Promise.resolve();
     return this.job ??= (async () => { try { while (this.current !== this.wanted) await this.swap(this.wanted); } catch (error) { this.wanted = this.current; throw error; } finally { this.job = null; } })();
   }
 

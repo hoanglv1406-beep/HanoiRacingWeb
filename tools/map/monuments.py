@@ -196,7 +196,7 @@ def huc(k, site):
 
 
 def ngoc_son(k, site):
-    poly = site.poly(178995262); g = site.spots["Đền Ngọc Sơn"]; wall, wood, grey = srgb("#d3b77c"), srgb("#5b3423"), srgb("#8f98a3")
+    poly = site.poly(178995262); g = site.spots["Đền Ngọc Sơn"]; wall, wood, grey = srgb("#d3b77c"), srgb("#5b3423"), srgb("#a39e93")
     # Đền chính: tường theo mặt bằng OSM, mặt trước nhìn về đình Trấn Ba (phía nam) là dãy cửa gỗ.
     for e, long in edges(poly):
         e = e.move(z=g); front = e.n @ np.array([0.16, -0.99]) > 0.8; k.bays(e, long, [(-0.5, 0.45, None), (0.45, 4.2, H.PLANKS if front else H.SHUT_BROWN)], wall, 3.0, 0.3, trim=wood if front else None)
@@ -213,7 +213,7 @@ def ngoc_son(k, site):
     xy = site.osm.ways[9566542].xy; west, east = (xy[0], xy[-1]) if xy[0][0] < xy[-1][0] else (xy[-1], xy[0]); out = (east - west) / np.linalg.norm(east - west); c = west - out * 2.0; z = site.ground(*c); q = F((*c, z), np.array([-out[1], out[0]])); hu, hv = 2.3, 1.25
     for i, (e, long) in enumerate(q.sides(hu, hv)):
         k.wall(e, long, -0.4, 3.5, [k.opening(long / 2, 1.75, -0.4, 2.35, 0.25)] if i % 2 == 0 else [], grey, STONE, 1.1, back=None if i % 2 == 0 else DARK)
-        k.wall(e, long, 3.5, 5.3, [np.array([[long / 2 + 0.55 * np.sin(t), 4.45 - 0.55 * np.cos(t)] for t in np.linspace(0, -2 * np.pi, 17)])] if i % 2 == 0 else [], srgb("#a9b2ba"), STONE, 0.3)
+        k.wall(e, long, 3.5, 5.3, [np.array([[long / 2 + 0.55 * np.sin(t), 4.45 - 0.55 * np.cos(t)] for t in np.linspace(0, -2 * np.pi, 17)])] if i % 2 == 0 else [], srgb("#b8b3a7"), STONE, 0.3)
         if i % 2 == 0:
             for u in (0.25, long - 0.25): k.box(e, u - 0.25, u + 0.25, 0, 0.16, -0.4, 5.3, grey * 1.1, STONE, skip="btd"); k.fine and k.box(e, u - 0.15, u + 0.15, 0.16, 0.18, 0.6, 3.0, srgb("#e6e3da"), SMOOTH, skip="b")
     k.box(q, -hu - 0.15, hu + 0.15, -hv - 0.15, hv + 0.15, 3.4, 3.62, grey, STONE); k.roof(q, hu + 0.55, hv + 0.55, 5.2, 6.0, 1.7, 0.4, horns=0.7, ribs=0.12, soffit=0.5); k.box(q, -1.55, 1.55, -0.75, 0.75, 5.7, 6.4, srgb("#8d3a26"), SMOOTH, skip="td"); k.roof(q, 2.15, 1.35, 6.3, 7.3, 1.1, 0.45, horns=0.8, ribs=0.12, soffit=0.5)

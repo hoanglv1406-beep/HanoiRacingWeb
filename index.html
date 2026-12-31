@@ -8,7 +8,11 @@
     <link rel="stylesheet" href="/src/ui/ui.css" />
   </head>
   <body>
-    <div id="loading" role="status"><b>HÀ NỘI RACING</b><progress max="1" value="0"></progress><span>Đang tải bản đồ</span></div>
+    <div id="loading"><b>Hà Nội Racing</b><p role="status"><span>Đang tải bản đồ</span><output>0%</output></p><progress max="1" value="0" aria-label="Tiến độ tải"></progress></div>
+    <script>
+      // Mã game không tải được (máy chủ đã tắt) thì main.ts không chạy để báo lỗi, nên báo ngay ở đây.
+      addEventListener("error", (event) => { if (event.target instanceof HTMLScriptElement) document.querySelector("#loading span").textContent = "Không tải được game. " + (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? "Hãy xem cửa sổ choi-game.bat còn mở không, rồi nhấn F5." : "Hãy kiểm tra mạng rồi nhấn F5."); }, true);
+    </script>
     <div id="status" class="panel" hidden></div>
     <div id="help" class="panel" hidden></div>
     <button id="credit" class="panel" type="button" title="Xem đầy đủ nguồn và giấy phép">© OpenStreetMap contributors. Nguồn và giấy phép</button>
@@ -26,7 +30,9 @@
       <h2>Bầu trời, chất liệu, cây</h2>
       <p>Bản gốc của <a href="https://polyhaven.com" target="_blank" rel="noopener">Poly Haven</a>, giấy phép CC0, đã sửa cho hợp với Hà Nội. Bầu trời: Greg Zaal, Jarod Guest. Mặt đường, vỉa hè, cỏ: Jenelle van Heerden, Sergej Majboroda, Rob Tuytel, Amal Kumar, Charlotte Baglioni. Cây: Rob Tuytel, Rico Cilliers, Charlotte Baglioni.</p>
       <h2>Phần mềm</h2>
-      <p>three.js (MIT), Rapier (Apache-2.0), meshoptimizer (MIT), Basis Universal (Apache-2.0). Phông chữ Barlow Semi Condensed của The Barlow Project Authors; biển hiệu dùng Be Vietnam Pro, Lobster, Oswald, Playfair Display của các tác giả tương ứng (đều SIL OFL 1.1). Tên cửa hiệu trong game là hư cấu. Âm thanh được tổng hợp trực tiếp trong game.</p>
+      <p>three.js (MIT), Rapier (Apache-2.0), meshoptimizer (MIT), Basis Universal (Apache-2.0). Phông chữ Barlow Semi Condensed của The Barlow Project Authors; biển hiệu dùng Be Vietnam Pro, Lobster, Oswald, Playfair Display của các tác giả tương ứng (đều SIL OFL 1.1). Tên cửa hiệu trong game là hư cấu.</p>
+      <h2>Âm thanh</h2>
+      <p>Tiếng phố, chim, côn trùng, mưa, khán giả, lốp rít, tiếng kim loại: cắt từ bản ghi của <a href="https://bigsoundbank.com" target="_blank" rel="noopener">BigSoundBank</a>, tác giả Joseph Sardin, giấy phép CC0. Tiếng máy ba xe, gió, lốp lăn, sang số, tiếng leo vỉa hè và nhạc menu tự tổng hợp cho game này.</p>
       <form method="dialog"><button>Đóng</button></form>
     </dialog>
     <script type="module" src="/src/main.ts"></script>

@@ -62,10 +62,10 @@ export class Bench {
   private readonly pending: { query: WebGLQuery; frame: BenchFrame }[] = [];
   private current: BenchFrame | null = null; private last = 0; private begun = 0; private stageAt = 0; private calls = 0; private triangles = 0;
 
-  constructor(private readonly gl: WebGL2RenderingContext) { this.timer = gl.getExtension("EXT_disjoint_timer_query_webgl2") as typeof this.timer; }
+  constructor(private readonly gl: WebGL2RenderingContext, private readonly raceMs = RACE_MS, private readonly idleMs = IDLE_MS) { this.timer = gl.getExtension("EXT_disjoint_timer_query_webgl2") as typeof this.timer; }
 
   /** Giây còn lại của phần đang chạy. */
-  left(now: number): number { return Math.max(0, Math.ceil(((this.stage === "idle" ? IDLE_MS : RACE_MS) - (now - this.stageAt)) / 1000)); }
+  left(now: number): number { return Math.max(0, Math.ceil(((this.stage === "idle" ? this.idleMs : this.raceMs) - (now - this.stageAt)) / 1000)); }
 
   /** Đầu mỗi khung hình. `running`: cuộc đua đã bắt đầu. */
   begin(now: number, running: boolean): void {
@@ -73,8 +73,8 @@ export class Bench {
     if (this.stage === "waiting") { if (running) { this.stage = "racing"; this.stageAt = now; } return; }
     if (this.current) { this.current.gap = gap; this.current.late = Math.max(0, this.begun - now); this.frames.push(this.current); this.current = null; }
     else if (this.stage === "idle" && now - this.stageAt > SETTLE_MS) this.idle.push(gap);
-    if (this.stage === "racing" && now - this.stageAt >= RACE_MS) { this.stage = "idle"; this.stageAt = now; }
-    else if (this.stage === "idle") { this.collect(); if (now - this.stageAt >= IDLE_MS) this.stage = "done"; }
+    if (this.stage === "racing" && now - this.stageAt >= this.raceMs) { this.stage = "idle"; this.stageAt = now; }
+    else if (this.stage === "idle") { this.collect(); if (now - this.stageAt >= this.idleMs) this.stage = "done"; }
     if (this.stage === "racing") this.current = { gap: 0, cpu: 0, gpu: null, late: 0 };
   }
 
@@ -98,5 +98,10 @@ export class Bench {
   }
 
   result(): BenchResult { this.dispose(); return summarize(this.frames, this.idle, { calls: this.calls, triangles: this.triangles }); }
+  /** Việc phải làm trong một khung thường gặp: 80% số khung nhẹ hơn mức này. `sure`: có số đo của card đồ họa. */
+  load(): { ms: number; sure: boolean } {
+    const at = (values: number[]) => values.sort((a, b) => a - b)[Math.floor(values.length * 0.8)] ?? 0, gpus = this.frames.flatMap(({ gpu }) => gpu ?? []);
+    return { ms: Math.max(at(this.frames.map(({ cpu }) => cpu)), at(gpus)), sure: gpus.length > 10 };
+  }
   dispose(): void { for (const { query } of this.pending) this.gl.deleteQuery(query); this.pending.length = 0; }
 }
