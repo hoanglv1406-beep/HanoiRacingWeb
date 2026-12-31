@@ -114,7 +114,7 @@ export function createKitMaterial(t: HouseTextures, macro: THREE.Texture): THREE
       else if (vKind == 0.0) diffuseColor.rgb *= wallTone(at, 9.0, 1.2, 0.55);
       else if (vKind == 2.0) diffuseColor.rgb *= tileTone(vPiece, bump, along) * stoneTone(at);
       else if (vKind == 3.0) { diffuseColor.rgb *= sheetTone(vPiece, bump, along); rough = 0.5; }
-      else if (vKind == 4.0) { diffuseColor.rgb *= stoneTone(at) * mix(1.0, 0.55, smoothstep(0.42, 0.72, texture2D(tMacro, vec2(at.x / 3.3, at.y / 19.0)).g)); }
+      else if (vKind == 4.0) { diffuseColor.rgb *= stoneTone(at) * mix(1.0, 0.68, smoothstep(0.40, 0.74, texture2D(tMacro, at / 5.3 + 0.37).g)) * mix(1.0, 0.86, smoothstep(0.45, 0.7, texture2D(tMacro, at.yx / 2.1).r)); }
       else if (vKind == 9.0) { vec4 door = texture2D(tFacade, vPiece); diffuseColor.rgb = mix(diffuseColor.rgb * wallTone(at, 9.0, 1.4, 0.35), door.rgb, door.a); shine = door.a * smoothstep(0.13, 0.04, dot(door.rgb, vec3(0.3333))); rough = mix(0.85, 0.15, shine); }
       else if (vKind == 10.0) {
         // Cửa hàng khớp biển hiệu: màu đỉnh chở kiểu, bề ngang, cửa mở hay kính (tools/map/houses.py); uv tính bằng mét.

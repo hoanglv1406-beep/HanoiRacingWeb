@@ -9,6 +9,10 @@ export interface CarShape {
   cabin: { halfWidth: number; halfHeight: number; halfLength: number; y: number; z: number };
   /** Camera: khoảng cách và độ cao khi nhìn từ sau, mắt trên nắp capo và trong xe [ngang, cao, dọc]. */
   chase: { distance: number; height: number }; hoodEye: [number, number, number]; cabinEye: [number, number, number];
+  /** Kính lái, để vẽ giọt mưa và cần gạt: [cao, dọc] của mép dưới và mép trên ở giữa xe, nửa bề ngang hai mép, chiều dài cần, chỗ đặt trục (+ là bên trái). */
+  windshield: { base: [number, number]; top: [number, number]; halfBase: number; halfTop: number; blade: number; pivots: [number, number];
+    /** Cần gạt đúc sẵn trong mô hình: tên vật liệu và hộp bao [thấp nhất, cao nhất]. Ngồi trong xe lúc mưa thì ẩn đi, nhường cho cần đang chạy. */
+    still: { material: string; low: [number, number, number]; high: [number, number, number] } };
 }
 
 export interface CarSpec {

@@ -22,7 +22,7 @@ import { TunePanel } from "./ui/tunePanel";
 import { Autopilot, pilotFor, type RaceLoop } from "./vehicle/autopilot";
 import { reduceParts } from "./vehicle/carLod";
 import { CARS, type CarModel } from "./vehicle/cars";
-import { CarView } from "./vehicle/carView";
+import { CarView, leanBody } from "./vehicle/carView";
 import { DriverInput } from "./vehicle/driverInput";
 import { Fleet, type FleetCar } from "./vehicle/fleet";
 import { type Controls, Pose, Vehicle } from "./vehicle/vehicle";
@@ -39,7 +39,7 @@ import { FlyCamera } from "./view/flyCamera";
 import { createCenterlines } from "./world/centerlines";
 import { type ColliderFile, ColliderStreamer } from "./world/colliders";
 import { groundHeight, type Manifest, type RoadGraph, RoadIndex, toLatLon } from "./world/mapData";
-import { lightScene } from "./world/ambient";
+import { AMBIENT, lightScene } from "./world/ambient";
 import { type DressFile, Dressing } from "./world/dress";
 import { Lamps } from "./world/lamps";
 import { Foliage, loadFoliageTextures } from "./world/foliage";
@@ -62,6 +62,8 @@ declare global {
       /** Nhìn thẳng từ trên xuống, bắc ở trên; tâm (x, z), nửa chiều cao khung hình tính bằng mét. */
       top(x: number, z: number, half: number): void;
       ready(): boolean;
+      /** Đặt đồng hồ mưa tới giây này, để chụp cần gạt đúng lúc đang quét. */
+      rainClock(seconds: number): void;
       stats(): { calls: number; triangles: number; tiles: number; geometries: number };
     };
     /** Cho scripts/drive-test.mjs lái và đo. */
@@ -192,7 +194,7 @@ async function start(status: HTMLElement, help: HTMLElement, loading: HTMLElemen
   const stage: Stage = {
     renderer, scene, sky, sun, lake, lamps, base: import.meta.env.BASE_URL,
     reflect: (old, next) => scene.traverse((node) => { for (const material of [(node as THREE.Mesh).material ?? []].flat()) if ((material as THREE.MeshStandardMaterial).envMap === old) (material as THREE.MeshStandardMaterial).envMap = next; }),
-    dress: (look) => { carLights.apply(look.cars, look.wet > 0); rain.apply(look.wet > 0); effects.apply(look.dust, look.wet > 0); for (const each of views3d.values()) { each.lamps = look.cars; each.dark = look.night > 0.9; } },
+    dress: (look) => { carLights.apply(look.cars, look.wet > 0); rain.apply(look.wet > 0); effects.apply(look.dust, look.wet > 0); for (const each of views3d.values()) { each.lamps = look.cars; each.dark = look.night > 0.9; each.wet = look.wet > 0; } for (const fleet of fleets.values()) fleet.lamps = look.cars; },
   };
   const weather = new Weather(stage, firstSky, daylight, shine);
 
@@ -474,6 +476,7 @@ async function start(status: HTMLElement, help: HTMLElement, loading: HTMLElemen
     },
     top: (x, z, half) => { setDriving(false); planHalf = half; scene.fog = null; sky.visible = false; plan.position.set(x, 1000, z); reframe(); stream(); },
     ready: () => !waiting && tiles.idle && dressed,
+    rainClock: (seconds) => { AMBIENT.uTime.value = seconds; },
     stats: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, tiles: tiles.count, geometries: renderer.info.memory.geometries }),
   };
 
@@ -620,8 +623,8 @@ async function start(status: HTMLElement, help: HTMLElement, loading: HTMLElemen
     }
     else if (!planHalf && !paused) fly.update(dt, (x, z) => ground(x, z) + 1.2);
     if (race) frames.time("view", () => { for (const [id, fleet] of fleets) fleet.update(rivals.filter((rival) => rival.id === id), camera); });
-    const shownCars: LitCar[] = [{ spec, position: view.root.position, rotation: view.root.quaternion, ground: view.shadow.position.y - 0.02, braking: car.braking, mine: true }];
-    for (const { car: { spec: its, wheels, braking }, pose: { position, rotation } } of rivals) shownCars.push({ spec: its, position, rotation, ground: (wheels[0]!.point.y + wheels[1]!.point.y + wheels[2]!.point.y + wheels[3]!.point.y) / 4, braking, mine: false });
+    const shownCars: LitCar[] = [{ spec, position: view.root.position, rotation: view.root.quaternion, ground: view.shadow.position.y - 0.02, braking: car.braking, mine: true, tail: view.tail, lean: view.body.rotation }];
+    for (const { id, car: { spec: its, wheels, braking, restLength }, pose } of rivals) { const { position, rotation } = pose; shownCars.push({ tail: views3d.get(id)!.tail, lean: leanBody(new THREE.Euler(), pose, its, restLength), spec: its, position, rotation, ground: (wheels[0]!.point.y + wheels[1]!.point.y + wheels[2]!.point.y + wheels[3]!.point.y) / 4, braking, mine: false }); }
     frames.time("effects", () => { carLights.update(shownCars, camera); rain.update(moving, camera, driving && mode !== "menu" && chase.mode === 2 ? view.body : null, spec); });
     sinceStream += dt; sinceHud += dt; hudFrames += 1;
     if (sinceStream > 0.1) { sinceStream = 0; frames.time("stream", stream); }

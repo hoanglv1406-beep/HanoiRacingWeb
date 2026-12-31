@@ -18,6 +18,9 @@ const MAX_LEAN = 0.09;
 /** Bóng nắng đã do bóng đổ lo; tấm này chỉ còn là chỗ tối sát gầm, nơi ánh trời không lọt vào. */
 const CONTACT = 0.7;
 
+/** Độ sáng của dải đèn hậu: phanh sáng gấp nhiều lần lúc chạy. Cao hơn mức này thì màu đỏ cháy thành trắng. */
+export const tailGlow = (braking: boolean, lamps: number): number => (braking ? 5 : 0.35 + 0.85 * lamps);
+
 const hub = new THREE.Vector3(), turn = new THREE.Quaternion(), roll = new THREE.Quaternion(), ONE = new THREE.Vector3(1, 1, 1);
 
 /** Ma trận của bánh thứ `i` (hoặc má phanh nếu không `spins`) so với gốc xe. */
@@ -51,6 +54,30 @@ function canvasTexture(width: number, height: number, draw: (g: CanvasRenderingC
   return { texture, g };
 }
 
+/** Ba điểm dọc theo dải đèn hậu mỗi bên, đo trên chính lưới đèn, để quầng sáng nằm đúng chỗ đèn của từng xe. Tọa độ thân xe. */
+function lampPoints(mesh: THREE.Mesh, toBody: THREE.Matrix4): THREE.Vector3[] {
+  const at = mesh.geometry.getAttribute("position"), out: THREE.Vector3[] = [], all = Array.from({ length: at.count }, (_, i) => new THREE.Vector3().fromBufferAttribute(at as THREE.BufferAttribute, i).applyMatrix4(toBody));
+  for (const side of [1, -1]) {
+    const own = all.filter(({ x }) => x * side > 0), box = new THREE.Box3().setFromPoints(own), size = box.getSize(new THREE.Vector3()), axis = size.x > size.y ? "x" : "y";
+    for (let i = 0; i < 3; i += 1) {
+      const from = box.min[axis] + size[axis] * i / 3, near = own.filter((p) => p[axis] >= from - 1e-4 && p[axis] <= from + size[axis] / 3 + 1e-4), spot = (near.length ? near : own).reduce((sum, p) => sum.add(p), new THREE.Vector3()).divideScalar((near.length ? near : own).length);
+      spot[axis] = from + size[axis] / 6; out.push(spot);
+    }
+  }
+  return out;
+}
+
+/** Dồn tam giác của các mảnh rời nằm trọn trong hộp xuống cuối bảng chỉ số, trả về số chỉ số còn lại phía trước. Vẽ tới đó là các mảnh ấy biến mất. */
+function partOff(mesh: THREE.Mesh, toBody: THREE.Matrix4, box: THREE.Box3): number {
+  const { geometry } = mesh, at = geometry.getAttribute("position") as THREE.BufferAttribute, index = geometry.index!, spot = new THREE.Vector3(), first = new Map<string, number>(), same: number[] = [], inside: boolean[] = [];
+  for (let i = 0; i < at.count; i += 1) { spot.fromBufferAttribute(at, i); const key = `${spot.x.toFixed(4)},${spot.y.toFixed(4)},${spot.z.toFixed(4)}`; if (!first.has(key)) first.set(key, i); same.push(first.get(key)!); inside.push(box.containsPoint(spot.applyMatrix4(toBody))); }
+  const parent = same.map((_, i) => i), root = (i: number): number => { while (parent[i] !== i) i = parent[i] = parent[parent[i]!]!; return i; };
+  for (let i = 0; i < index.count; i += 3) { const a = root(same[index.getX(i)]!); parent[root(same[index.getX(i + 1)]!)] = a; parent[root(same[index.getX(i + 2)]!)] = a; }
+  const outside = new Set<number>(); for (let i = 0; i < index.count; i += 1) if (!inside[index.getX(i)]) outside.add(root(same[index.getX(i)]!));
+  const keep: number[] = [], drop: number[] = []; for (let i = 0; i < index.count; i += 1) (outside.has(root(same[index.getX(i)]!)) ? keep : drop).push(index.getX(i));
+  [...keep, ...drop].forEach((v, i) => { index.setX(i, v); }); index.needsUpdate = true; return keep.length;
+}
+
 /** Hình của xe: thân, bốn bánh quay và nhún, vô lăng, đồng hồ, đèn phanh, bóng dưới gầm. */
 export class CarView {
   /** Đi theo thân xe vật lý. */
@@ -78,6 +105,11 @@ export class CarView {
   lamps = 0;
   /** Trời tối hẳn: khoang lái cần bù thêm sáng mới thấy vô lăng. */
   dark = false;
+  /** Trời mưa: ngồi trong xe thì cần gạt đúc sẵn nhường chỗ cho cần đang chạy (view/rain.ts). */
+  wet = false;
+  /** Sáu điểm dọc hai dải đèn hậu, tọa độ thân xe. */
+  readonly tail: readonly THREE.Vector3[];
+  private readonly wipers: { geometry: THREE.BufferGeometry; rest: number }[] = [];
   private headlight: THREE.MeshStandardMaterial | null = null;
   private cabin: THREE.MeshStandardMaterial[] = [];
   /** Khối đơn giản đổ bóng thay cho cả xe, đội xe đối thủ dùng chung. */
@@ -127,7 +159,16 @@ export class CarView {
     this.body.traverse((node) => { if (node instanceof THREE.Mesh) { const m = node.material as THREE.MeshStandardMaterial; materials.set(m.name, m); } });
     const need = (name: string) => { const m = materials.get(name); if (!m) throw new Error(`Mô hình xe thiếu vật liệu "${name}"`); return m; };
     this.brakeLight = need("Brakelight");
-    this.brakeLight.emissive.set("#ff1408");
+    this.brakeLight.emissive.set("#ff0a04");
+    this.body.updateMatrixWorld(true);
+    const { still } = spec.shape.windshield, wiperBox = new THREE.Box3(new THREE.Vector3(...still.low), new THREE.Vector3(...still.high)); let strip: THREE.Vector3[] = [];
+    this.body.traverse((node) => {
+      if (!(node instanceof THREE.Mesh)) return;
+      const { name } = node.material as THREE.Material, geometry = node.geometry as THREE.BufferGeometry;
+      if (name === "Brakelight") strip = lampPoints(node, node.matrixWorld);
+      if (name === still.material) { const rest = partOff(node, node.matrixWorld, wiperBox); if (rest < geometry.index!.count) this.wipers.push({ geometry, rest }); }
+    });
+    this.tail = strip;
     // Chỉ xe thể thao có vật liệu riêng cho chóa đèn trước; hai xe kia gộp chung cả cụm đèn nên để đốm sáng lo.
     this.headlight = materials.get("Headlight") ?? null; this.headlight?.emissive.set("#fff3df");
     this.reverseLight = need("Reverselight");
@@ -232,9 +273,10 @@ export class CarView {
       matrices.needsUpdate = true;
     }
     this.steering.quaternion.copy(this.steerRest).multiply(this.turn.setFromAxisAngle(Y, pose.steer * STEER_RATIO));
-    this.brakeLight.emissiveIntensity = state.braking ? 9 : 0.45 + 1.6 * this.lamps; if (this.headlight) this.headlight.emissiveIntensity = 2.4 * this.lamps;
+    this.brakeLight.emissiveIntensity = tailGlow(state.braking, this.lamps); if (this.headlight) this.headlight.emissiveIntensity = 2.4 * this.lamps;
     this.reverseLight.emissiveIntensity = state.gear === "R" ? 5 : 0.06;
     for (const material of this.cabin) material.envMapIntensity = state.inside ? CABIN_LIGHT * (this.dark ? 3.5 : 1) : 1;
+    for (const { geometry, rest } of this.wipers) geometry.setDrawRange(0, state.inside && this.wet ? rest : Infinity);
     // Mỗi lần vẽ đồng hồ là một lần tải ảnh lên GPU: chỉ vẽ khi nhìn thấy, tối đa 20 lần mỗi giây.
     this.dashAge += dt;
     if (state.inside && this.dashAge > 0.05) { this.dashAge = 0; this.drawDash(state.kmh, state.rpm / spec.redline, state.gear); }

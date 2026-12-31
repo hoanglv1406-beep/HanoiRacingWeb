@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { castInstanced, casterMaterial } from "./carLod";
 import type { CarSpec } from "./carSpec";
-import { type CarPart, type CarView, leanBody, placeWheel } from "./carView";
+import { type CarPart, type CarView, leanBody, placeWheel, tailGlow } from "./carView";
 import { Pose, type Vehicle } from "./vehicle";
 
 /** Xe xa camera hơn chừng này (m) thì không vẽ: nhỏ hơn vài điểm ảnh và luôn khuất sau nhà. */
@@ -37,6 +37,8 @@ export class Fleet {
   private readonly order: { rival: FleetCar; distance: number }[] = [];
   /** Số xe được vẽ lưới đầy đủ, theo mức đồ họa. */
   full = 2;
+  /** Vật liệu đèn hậu lúc không phanh: sáng hơn khi trời tối. */
+  private readonly running: THREE.MeshStandardMaterial[] = [];
   private readonly shadow: THREE.InstancedMesh;
   private readonly root = new THREE.Matrix4();
   private readonly body = new THREE.Matrix4();
@@ -66,8 +68,8 @@ export class Fleet {
       if (paint) { let coat = paints.get(part.material); if (!coat) { coat = part.material.clone(); coat.color.set("#ffffff"); if (black) paintOver(coat); paints.set(part.material, coat); } add(part, coat, true); }
       else if (name === "Brakelight" || name === "Reverselight") {
         // Xe người chơi đổi độ sáng ngay trên vật liệu của nó, nên đội xe phải có vật liệu riêng.
-        add(part, shade(part, name === "Brakelight" ? 0.45 : 0.06));
-        if (name === "Brakelight") add(part, shade(part, 9), false, true);
+        const dim = shade(part, name === "Brakelight" ? tailGlow(false, 0) : 0.06); add(part, dim);
+        if (name === "Brakelight") { this.running.push(dim); add(part, shade(part, tailGlow(true, 0)), false, true); }
       } else add(part, copy(part.material));
     } }
     this.caster = new THREE.InstancedMesh(view.caster, casterMaterial(), size);
@@ -76,6 +78,9 @@ export class Fleet {
     this.shadow.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.shadow.frustumCulled = false; this.shadow.renderOrder = -1;
     this.group.add(this.shadow);
   }
+
+  /** Đèn hậu bật 0..1 theo kiểu trời. */
+  set lamps(value: number) { for (const material of this.running) material.emissiveIntensity = tailGlow(false, value); }
 
   /** Số xe đang vẽ. */
   get drawn(): number { return this.group.visible ? this.shadow.count : 0; }

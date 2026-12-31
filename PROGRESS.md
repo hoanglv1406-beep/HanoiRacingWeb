@@ -2,7 +2,7 @@
 
 Cập nhật: 2026-12-31
 
-**Đang ở:** GĐ4 phần C trên nhánh `gd4c-thoi-tiet`. Phần A, B đã duyệt và gộp vào `main`.
+**Đang ở:** GĐ5 trên nhánh `gd5-hoan-thien`. GĐ4 đã duyệt cả ba phần, đã gộp vào `main`, tag `gd4-done`.
 
 | Giai đoạn | Trạng thái |
 | --- | --- |
@@ -13,8 +13,9 @@ Cập nhật: 2026-12-31
 | GĐ3 phần B: đua với AI | Xong, tag `gd3-done`, đã duyệt 2026-12-30 |
 | GĐ4 phần A: ánh sáng, mặt đường, cây, mặt hồ | Xong, đã duyệt 2026-12-30, đã gộp vào `main` |
 | GĐ4 phần B: sửa cây và nắng, mặt tiền nhà, công trình riêng, nút đo | Xong, đã duyệt, đã gộp vào `main` ngày 2026-12-31 |
-| GĐ4 phần C: hoàng hôn, đêm, mưa, sức sống đường phố | Xong trên nhánh `gd4c-thoi-tiet`, chờ duyệt, chưa gộp |
-| GĐ5, GĐ6 | Chưa bắt đầu |
+| GĐ4 phần C: hoàng hôn, đêm, mưa, sức sống đường phố | Xong, đã duyệt, đã gộp vào `main`, tag `gd4-done` |
+| GĐ5 Hoàn thiện | Đang làm trên nhánh `gd5-hoan-thien` |
+| GĐ6 | Chưa bắt đầu |
 
 ## Máy
 - i5-12450H (8 nhân, 12 luồng), RAM 7,7 GB dùng được, Intel UHD + RTX 4050 Laptop 6 GB, ổ C trống 210 GB.
@@ -22,6 +23,14 @@ Cập nhật: 2026-12-31
 - Thư viện bản đồ Python (pyproj, shapely, rasterio, scipy, overturemaps...) đều có bản cài sẵn cho Python 3.14; đã cài vào `.venv`, danh sách ở `tools/map/requirements.txt`.
 
 - Chrome đã chạy mặc định trên RTX 4050 (người dùng đã đổi trong Windows Settings).
+
+## GĐ5: nhật ký từng mục
+Mục 1, lỗi hình (ảnh ở `artifacts/gd4/truoc-sau/5-*`, chụp lại bằng `node scripts/gd5-hinh.mjs truoc-sau den ai bac can`):
+- Đèn hậu: chỗ đặt quầng đỏ đo trên chính lưới đèn của từng xe (`lampPoints` trong `carView.ts`), theo cả độ nghiêng của thân. Lúc phanh dải đèn sáng gấp khoảng 4 lần. Xe AI dùng chung số đo, và nay có đèn hậu khi trời tối.
+- Đêm: `tools/map/lamps.py` tính độ rọi dọc tuyến đua, chỗ nào dưới 0,5 thì thêm cột ở vỉa hè gần nhất: 24 cột, đoạn tối giảm từ 23% xuống 0%. Cột nằm ngoài hành lang đua, có va chạm như cột cũ. Vị trí theo quy tắc, không phải khảo sát. Màu vệt sáng lấy đúng màu bóng đèn.
+- Cần gạt: ẩn cần đúc sẵn khi ngồi trong xe lúc mưa, tấm mưa nằm đúng mặt kính lái thật của từng xe, mỗi giọt hỏi lần gạt cuối qua tâm nó.
+- Hai cổng ở hai đầu cầu Thê Húc: vết ố trong shader bị kéo dọc 6 lần, nay đều hai chiều; đá đổi từ xám lam sang xám ấm.
+- Sửa kèm: chọn lại đúng kiểu trời đang dùng làm lần đổi sau bị kẹt (`weather.ts`).
 
 ## GĐ4 phần C: nhật ký từng mục
 Đo như phần B: 6 xe thể thao, 20 giây, mức Vừa, 1080p. Ảnh thử ở `artifacts/gd4c/`.

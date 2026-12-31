@@ -19,6 +19,7 @@ const steps = [
   [python, "-X", "utf8", "tools/map/colliders.py"],
   [python, "-X", "utf8", "tools/map/dress.py"],
   [python, "-X", "utf8", "tools/map/street.py"], // cần vị trí cửa hàng của houses.py và cây, đèn của dress.py
+  [python, "-X", "utf8", "tools/map/lamps.py"], // đèn bù cho đoạn đua còn tối
   [python, "-X", "utf8", "tools/map/minimap.py"],
   [python, "-X", "utf8", "tools/map/flicker.py", "60"],
 ];

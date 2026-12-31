@@ -22,7 +22,9 @@ export const LAMPLIGHT = {
   uBeamAt: { value: new THREE.Vector3() }, uBeamWay: { value: new THREE.Vector3(0, 0, 1) }, uBeamUp: { value: new THREE.Vector3(0, 1, 0) }, uBeam: { value: 0 },
 };
 
-const HEAD = "uniform sampler2D tLamps; uniform vec4 uLampBox; uniform float uLampPower, uBeam; uniform vec3 uBeamAt, uBeamWay, uBeamUp;\n";
+const HEAD = "uniform sampler2D tLamps; uniform vec4 uLampBox; uniform float uLampPower, uBeam; uniform vec3 uBeamAt, uBeamWay, uBeamUp;\n"
+  // Cùng màu vàng cam với bóng đèn (#ffb765 trong lamps.ts), giữ nguyên độ sáng chung.
+  + "const vec3 LAMP_TINT = vec3(1.28, 0.62, 0.20);\n";
 /**
  * Đèn đường: tra ảnh độ rọi, không phải đèn thật nên có bao nhiêu cột cũng tốn một lần tra ảnh, không đổ bóng.
  * Đèn pha: tính thật trên từng điểm ảnh, có vệt cắt ngang như đèn cốt; không đổi số đèn của cảnh nên khỏi biên dịch lại shader.
@@ -34,10 +36,10 @@ const BODY = `
     if (uLampPower > 0.0) {
       vec4 lamp = texture2D(tLamps, here.xz * uLampBox.xy + uLampBox.zw) * uLampPower; float below = 1.0 - smoothstep(6.5, 13.0, here.y);
       vec2 lean = lamp.gb / max(lamp.r, 1e-4); vec3 way = normalize(vec3(lean.x, max(0.35, 0.9 - length(lean) * 0.5), lean.y));
-      bulb.color = vec3(1.0, 0.70, 0.38) * lamp.r * below; bulb.direction = normalize((viewMatrix * vec4(way, 0.0)).xyz);
+      bulb.color = LAMP_TINT * lamp.r * below; bulb.direction = normalize((viewMatrix * vec4(way, 0.0)).xyz);
       RE_Direct(bulb, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
       float up = 1.0 - smoothstep(9.0, 26.0, here.y);
-      RE_IndirectDiffuse(vec3(1.0, 0.72, 0.44) * lamp.r * below * 0.22 + vec3(1.0, 0.63, 0.30) * lamp.a * up * (0.55 + 0.45 * (1.0 - abs(onto.y))), geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
+      RE_IndirectDiffuse(LAMP_TINT * lamp.r * below * 0.22 + vec3(1.0, 0.63, 0.30) * lamp.a * up * (0.55 + 0.45 * (1.0 - abs(onto.y))), geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
     }
     if (uBeam > 0.0) {
       vec3 ray = here - uBeamAt; float ahead = dot(ray, uBeamWay);
