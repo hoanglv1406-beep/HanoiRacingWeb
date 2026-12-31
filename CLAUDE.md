@@ -29,6 +29,7 @@ Chỉ Claude Code làm. Kế hoạch ở `PLAN.md`, trạng thái ở `PROGRESS.
 - Ưu tiên CC0, ghi nguồn. Xe hư cấu, không dùng tên hay logo hãng thật.
 
 ## Lệnh
+- `choi-game.bat` (bấm đúp): chạy bản build ở `http://127.0.0.1:4180`, tự dựng lại khi mã mới hơn `dist`. Phần chính ở `scripts/choi-game.mjs`.
 - `npm run dev`: chạy game để xem.
 - `npm run typecheck`, `npm test`, `npm run build`.
 - `npm run map`: dựng lại map từ dữ liệu gốc và kiểm tra (cần `.venv`, xem `scripts/map.mjs`). `node scripts/shots.mjs`: chụp ảnh và đo FPS GĐ1, cần `npm run build` trước. `node scripts/loop-shots.mjs`: chụp dọc tuyến đua ở tầm mắt 1,2 m.

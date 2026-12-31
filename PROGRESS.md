@@ -53,6 +53,8 @@ Mục 4, hiệu năng:
 - 6 xe đua, 1% thấp ở trưa, hoàng hôn, đêm, mưa: Vừa 128, 137, 138, 130; Cao 130, 136, 138, 135.
 - Lượt vẽ nhiều nhất trên trọn vòng, trộn ba loại xe (`scripts/luot-ve.mjs`): Vừa từ 298 còn 287, Cao từ 339 còn 329, tam giác dưới 1,6 triệu. Đã bỏ vạch kẻ đường ở xa hơn 260 m và nội thất xe trong ảnh soi vũng nước.
 
+Mục 5, bản chơi: `choi-game.bat` (gọi `scripts/choi-game.mjs`) và `README.md`. Đã thử: mở mới, tự dựng lại khi mã mới hơn, mở lần hai thì chỉ mở lại trình duyệt, cổng 4180 bận thì sang 4181 và báo kỷ lục lưu riêng theo cổng, đóng là tắt.
+
 ## GĐ4 phần C: nhật ký từng mục
 Đo như phần B: 6 xe thể thao, 20 giây, mức Vừa, 1080p. Ảnh thử ở `artifacts/gd4c/`.
 

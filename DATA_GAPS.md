@@ -112,6 +112,12 @@ Vị trí, hướng, mặt bằng theo OSM; hoa văn và tỉ lệ từng phần
 - Đèn đường, đèn ven hồ đặt theo quy tắc từ phần A, không phải vị trí thật. Dây đèn trang trí mắc giữa các cột đèn ven hồ, đèn hắt Tháp Rùa, cầu Thê Húc, đền Ngọc Sơn, Tháp Bút, Nhà hát Lớn, Tràng Tiền Plaza: màu và độ sáng là phỏng chừng. Cửa sổ sáng đèn chọn ngẫu nhiên.
 - Vũng nước nằm theo ảnh nhiễu, không theo chỗ trũng thật của mặt đường.
 
+- 24 cột đèn thêm ở GĐ5 (`tools/map/lamps.py`) đặt ở vỉa hè gần nhất của những đoạn đường đua còn tối, trong đó có ngã rẽ đầu bắc hồ. Đây là quy tắc, không phải vị trí cột đèn thật.
+
+## Âm thanh (GĐ5)
+- Phố xa thu ở Paris, chim và côn trùng thu ở Pháp (BigSoundBank). Chưa có bản ghi ở Hà Nội với giấy phép dùng được.
+- Tiếng máy ba xe tự tổng hợp, không mô phỏng xe thật nào.
+
 ## Đồ vỉa hè và khán giả (GĐ4 phần C)
 - Xe máy, bàn ghế, xe đẩy, chậu cây rải theo quy tắc trước các gian cửa hàng trong game, không phải vị trí thật. Khán giả, rào, cờ, băng rôn là của giải đua hư cấu.
 
