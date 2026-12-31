@@ -108,6 +108,10 @@ Vị trí, hướng, mặt bằng theo OSM; hoa văn và tỉ lệ từng phần
 - OSM vẽ bờ đảo bằng vài đoạn thẳng. Bờ cong, đá và cỏ nước trong game là phỏng đoán, lệch bờ OSM tối đa 1,7 m, diện tích giữ nguyên.
 - Đồ bày trong cửa hàng là hình tự vẽ theo nghề trên biển, không chụp lại cửa hàng thật nào.
 
+## Đèn đêm (GĐ4 phần C)
+- Đèn đường, đèn ven hồ đặt theo quy tắc từ phần A, không phải vị trí thật. Dây đèn trang trí mắc giữa các cột đèn ven hồ, đèn hắt Tháp Rùa, cầu Thê Húc, đền Ngọc Sơn, Tháp Bút, Nhà hát Lớn, Tràng Tiền Plaza: màu và độ sáng là phỏng chừng. Cửa sổ sáng đèn chọn ngẫu nhiên.
+- Vũng nước nằm theo ảnh nhiễu, không theo chỗ trũng thật của mặt đường.
+
 ## Đồ vỉa hè và khán giả (GĐ4 phần C)
 - Xe máy, bàn ghế, xe đẩy, chậu cây rải theo quy tắc trước các gian cửa hàng trong game, không phải vị trí thật. Khán giả, rào, cờ, băng rôn là của giải đua hư cấu.
 

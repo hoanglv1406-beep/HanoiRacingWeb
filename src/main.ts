@@ -338,7 +338,7 @@ async function start(status: HTMLElement, help: HTMLElement, loading: HTMLElemen
   };
   const play = (next: GameMode) => {
     // Vừa đổi kiểu trời mà ảnh chưa tải xong thì chờ rồi mới vào.
-    if (weather.busy) { void weather.choose(settings.sky).then(() => { if (mode === "menu") play(next); }); return; }
+    if (weather.busy) { const go = () => { if (mode === "menu") play(next); }; void weather.choose(settings.sky).then(go, () => { setTimeout(go); }); return; }
     const current = model;
     mode = next; trial = next === "trial" ? new TimeTrial(track, localStorage, current.id, () => isStock(spec, current.spec), skyKind(settings.sky).wet) : null;
     dressTrack(next !== "free"); menu.hide(); input.settle(); reframe(); restart(); showHud(true);
@@ -354,7 +354,7 @@ async function start(status: HTMLElement, help: HTMLElement, loading: HTMLElemen
   let quality = "";
   const applySettings = () => {
     audio.level = settings.volume; chase.shakeLevel = settings.shake;
-    if (weather.current !== settings.sky || weather.busy) weather.choose(settings.sky).then(() => CARS.forEach(lineOf)).catch((error: unknown) => { console.error("Không tải được bầu trời", error); });
+    if (weather.current !== settings.sky || weather.busy) weather.choose(settings.sky).then(() => CARS.forEach(lineOf)).catch((error: unknown) => { console.warn("Không tải được bầu trời, giữ kiểu trời cũ", error); settings.sky = weather.current; saveSettings(localStorage, settings); applySettings(); menu.use(model); });
     if (car.surface !== gripOf(settings.sky)) { car.surface = gripOf(settings.sky); const { s, travelled } = pilot; pilot = new Autopilot(loop, pilotFor(spec, car.surface)); pilot.s = s; pilot.travelled = travelled; }
     if (quality === settings.quality) return;
     quality = settings.quality;

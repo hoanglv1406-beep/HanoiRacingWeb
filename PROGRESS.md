@@ -13,7 +13,7 @@ Cập nhật: 2026-12-31
 | GĐ3 phần B: đua với AI | Xong, tag `gd3-done`, đã duyệt 2026-12-30 |
 | GĐ4 phần A: ánh sáng, mặt đường, cây, mặt hồ | Xong, đã duyệt 2026-12-30, đã gộp vào `main` |
 | GĐ4 phần B: sửa cây và nắng, mặt tiền nhà, công trình riêng, nút đo | Xong, đã duyệt, đã gộp vào `main` ngày 2026-12-31 |
-| GĐ4 phần C: hoàng hôn, đêm, mưa, sức sống đường phố | Đang làm |
+| GĐ4 phần C: hoàng hôn, đêm, mưa, sức sống đường phố | Xong trên nhánh `gd4c-thoi-tiet`, chờ duyệt, chưa gộp |
 | GĐ5, GĐ6 | Chưa bắt đầu |
 
 ## Máy
@@ -30,6 +30,11 @@ Cập nhật: 2026-12-31
 | --- | --- | --- | --- | --- |
 | 2. Lá cây, cửa hàng, đảo Tháp Rùa, mái bằng | 141,0 | 71 | 267 | 1,31 triệu |
 | 3. Sức sống đường phố | 132 đến 140 | 65 đến 70 | 269 | 1,35 triệu |
+| 4. Trưa nắng | 142,3 | 72,3 | 271 | 1,39 triệu |
+| 4. Hoàng hôn | 139,1 | 68,7 | 278 | 1,35 triệu |
+| 4. Đêm | 142,1 | 71,4 | 225 | 1,09 triệu |
+| 4. Mưa phùn | 138,3 | 68,9 | 240 | 1,21 triệu |
+| 4. Mưa phùn, mức Cao | 125,4 | 67,5 | 321 | 1,66 triệu |
 
 Hôm nay máy chậm hơn hôm đo phần B: bản `main` đo lại cùng lúc chỉ được 141 đến 143 FPS, 1% thấp 71 đến 72. So với bản đó, đồ vỉa hè và khán giả thêm khoảng 0,5 ms CPU mỗi khung.
 
@@ -43,6 +48,16 @@ Mục 3:
 - Quanh vạch xuất phát khi đua: 100 đoạn rào có va chạm, 393 khán giả (gần là lưới, xa là ảnh phẳng), cờ đuôi nheo, băng rôn ngang đường.
 - Hình dựng hết bằng mã (`src/world/streetShapes.ts`), gói vào ba lượt vẽ và một lưới đổ bóng (`src/world/shapePack.ts`). Bản đầu dùng BatchedMesh tốn thêm tới 1 ms CPU nên đã bỏ.
 - Húc vào thì đồ văng, xe mất đúng phần động lượng đã truyền; nhiều nhất 20 món cùng văng; đua lại thì về chỗ cũ. Thử bằng `node scripts/street-test.mjs`: đạt cả sáu mục.
+
+Mục 4:
+- Chọn trời trong màn hình chọn xe, nhớ lại lần sau. Số đo ánh sáng của từng kiểu ở `src/view/weather.ts`. Ảnh trời chỉ tải khi chọn (ba kiểu mới cộng lại 72 KB); tải lần đầu 32,4 MB.
+- Đêm: độ rọi của 636 cột đèn nướng vào một ảnh nhìn từ trên xuống (`src/world/lamps.ts`), mọi chất liệu chỉ tra ảnh đó. Đèn pha xe người chơi tính thật từng điểm ảnh, không đổ bóng. Xe AI: đốm sáng và vệt giả, hai lượt vẽ cho cả đội.
+- Mưa: ảnh soi gương của hồ được đặt ngang mặt đường, vũng nước và mặt hồ dùng chung. Chỗ này thay cho SSR: rõ hơn, không mất hình ở mép màn hình, và mức Vừa cũng có. Mức Cao nét gấp đôi và soi cả xe. Không có SSR.
+- Đường ướt bám còn 80%. AI tính lại bảng tốc độ vào cua. Mô phỏng 3 cuộc khô, 3 cuộc ướt: đủ 6/6 xe về đích, không xe nào chạm rào; vòng nhanh nhất chậm hơn 8 đến 10%.
+- Kỷ lục đường ướt cất ở khóa riêng (`...uot.1`), kỷ lục cũ vẫn là của đường khô.
+- `node scripts/sky-test.mjs`: đạt cả mười mục. Đổi trời 12 lần: bộ nhớ JS 26,1 MB trước và sau, số ảnh, lưới, shader trên GPU không đổi.
+
+Kiểm tra cuối phần C: 156 test, 30/30 cuộc đua mô phỏng đường khô, mọi phần của `race-test`, `drive-test`, `street-test`, `sky-test`, `verify.py` đều đạt. Ba bài thử phải sửa chỗ đặt xe hoặc nhịp chờ, game không sai: `race-test menu` (chụp ảnh lâu quá 3 giây đếm ngược) và `drive-test va` (lao trúng gốc cây) hỏng sẵn từ phần B; `race-test luat` lao trúng rào khán giả mới.
 
 ## GĐ4 phần B: nhật ký từng mục
 Đo nhanh bằng `node scripts/nhanh.mjs`: 6 xe thể thao, 20 giây, mức Vừa, 1080p.

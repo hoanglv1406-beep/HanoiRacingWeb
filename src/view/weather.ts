@@ -41,7 +41,7 @@ export class Weather {
   /** Xong khi kiểu trời chọn sau cùng đã hiện. Bấm liên tục thì chỉ tải cái cuối. */
   choose(id: SkyId): Promise<void> {
     this.wanted = id;
-    return this.job ??= (async () => { try { while (this.current !== this.wanted) await this.swap(this.wanted); } finally { this.job = null; } })();
+    return this.job ??= (async () => { try { while (this.current !== this.wanted) await this.swap(this.wanted); } catch (error) { this.wanted = this.current; throw error; } finally { this.job = null; } })();
   }
 
   private async swap(id: SkyId): Promise<void> {

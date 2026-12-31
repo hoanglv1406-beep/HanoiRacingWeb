@@ -34,6 +34,12 @@ try {
   check(wet.sky === "mua" && dry.sky === "trua", `menu đổi đúng kiểu trời và nhớ lại (${wet.sky}, ${dry.sky})`);
   check(wet.best > dry.best * 1.03, `máy lái: vòng ướt ${wet.best?.toFixed(1)} giây, vòng khô ${dry.best?.toFixed(1)} giây`);
   check(keys.join() === "hanoi-racing.record.sport.1,hanoi-racing.record.sport.uot.1", `kỷ lục cất riêng: ${keys.join(", ")}`);
+  // Mất mạng lúc đang tải ảnh trời: phải quay về trời cũ và vẫn vào đua được.
+  await page.reload(); await page.waitForSelector("#loading.done", { timeout: 60000 }); const clean = problems.length;
+  await page.setRequestInterception(true); page.on("request", (r) => (r.url().includes("sky-") ? r.abort() : r.continue()));
+  await press("Tính giờ"); await wait(200); await press("Trời"); await press("Vào đua"); const went = await page.waitForFunction(() => window.__race.state().mode === "trial", { timeout: 8000 }).then(() => true, () => false);
+  const kept = await page.evaluate(() => [JSON.parse(localStorage.getItem("hanoi-racing.settings.1")).sky, [...document.querySelectorAll(".choice")].find((el) => el.textContent.startsWith("Trời")).textContent]);
+  check(went && kept[0] === "trua" && kept[1].includes("Trưa nắng"), `mất mạng khi đổi trời: vẫn vào đua, giữ trời cũ (${kept.join(" / ")})`); problems.length = clean;
   check(problems.length === 0, `lỗi console: ${problems.length} ${problems.slice(0, 3).join(" | ")}`); console.log(ok ? "ĐẠT TẤT CẢ" : "CÓ MỤC HỎNG");
 } finally { await browser?.close(); await server?.close(); }
 process.exit(ok ? 0 : 1);

@@ -62,6 +62,8 @@ export class Menu {
   private model: CarModel = CARS[0]!;
   private readonly title = make("h2"); private readonly name = make("h3"); private readonly bars = make("div", "bars");
   private readonly rivals = make("div", "choices");
+  /** Vẽ lại dòng chọn trời, khi kiểu trời bị đổi từ bên ngoài (tải ảnh hỏng nên quay về trời cũ). */
+  private showSky = (): void => undefined;
   private readonly result = { title: make("h2"), note: make("p", "note"), table: make("tbody") };
   private readonly measured = { note: make("p", "note"), table: make("tbody") };
   private readonly measure = button("small", () => this.hooks.measure(), "Đo hiệu năng (khoảng 70 giây)");
@@ -94,7 +96,7 @@ export class Menu {
   hide(): void { this.root.hidden = true; if (this.credits.open) this.credits.close(); (document.activeElement as HTMLElement | null)?.blur(); }
 
   /** Xe đang trưng bày vừa đổi từ bên ngoài. */
-  use(model: CarModel): void { this.model = model; this.renderCar(); }
+  use(model: CarModel): void { this.model = model; this.showSky(); this.renderCar(); }
 
   private enter(screen: Screen): void { this.trail.push(screen); this.render(); }
   private back(): void {
@@ -132,8 +134,10 @@ export class Menu {
     this.rivals.append(
       this.choice("Độ khó", LEVELS.map(({ name, about }) => ({ text: name, about })), () => LEVELS.findIndex(({ id }) => id === settings.level), (i) => { settings.level = LEVELS[i]!.id; }),
       this.choice("Đối thủ", [{ text: "Cùng loại xe", about: "Công bằng, hơn nhau ở tay lái" }, { text: "Trộn xe", about: "Đủ thể thao, sedan, SUV" }], () => Number(settings.mixed), (i) => { settings.mixed = i === 1; }));
+    const sky = this.choice("Trời", SKIES.map(({ name, about }) => ({ text: name, about })), () => SKIES.findIndex(({ id }) => id === settings.sky), (i) => { settings.sky = SKIES[i]!.id; this.renderCar(); });
+    this.showSky = () => { sky.dispatchEvent(new Event("show")); };
     return make("section", "", this.title, make("div", "picker", arrow(-1, "Xe trước", "‹"), this.name, arrow(1, "Xe sau", "›")), this.bars, this.record,
-      make("div", "choices", this.choice("Trời", SKIES.map(({ name, about }) => ({ text: name, about })), () => SKIES.findIndex(({ id }) => id === settings.sky), (i) => { settings.sky = SKIES[i]!.id; this.renderCar(); })), this.rivals, this.go, make("footer", "", this.backButton()));
+      make("div", "choices", sky), this.rivals, this.go, make("footer", "", this.backButton()));
   }
 
   /** Một lựa chọn trong vài giá trị: bấm để sang giá trị kế, hoặc mũi tên trái phải khi đang chọn dòng này. */
@@ -141,7 +145,7 @@ export class Menu {
     const value = make("b"), about = make("small"), show = () => { value.textContent = values[at()]!.text; about.textContent = values[at()]!.about; };
     const step = (delta: number) => { set((at() + delta + values.length) % values.length); show(); this.hooks.settings(this.settings); };
     const node = button("choice", () => step(1), make("span", "", label), value, about);
-    node.addEventListener("step", (event) => step((event as CustomEvent<number>).detail)); show();
+    node.addEventListener("step", (event) => step((event as CustomEvent<number>).detail)); node.addEventListener("show", show); show();
     return node;
   }
 

@@ -81,8 +81,9 @@ async function menus() {
   await pad.tap(0); await wait(300); s = await race();
   check("Tay cầm: lên xuống, chọn, đổi xe, vào đua", second.startsWith("Chạy tự do") && garage === "car" && s.mode === "trial" && left !== (await drive()).car, `${second.slice(0, 11)}, ${garage}, ${left}`);
   check("Có tiếng khi đếm ngược dù chỉ dùng phím", (await race()).sound === "running", (await race()).sound);
-  await wait(1200); await shot("dem-nguoc"); const before = await drive(); await page.keyboard.down("KeyW"); await wait(500);
-  check("Đang đếm ngược thì giữ ga xe vẫn đứng yên", !(await race()).running && Math.abs((await drive()).kmh) < 0.5 && Math.hypot((await drive()).position[0] - before.position[0]) < 0.05); await page.keyboard.up("KeyW");
+  // Đếm ngược chỉ 3 giây: giữ ga trước, chụp ảnh sau, vì chụp ảnh có khi mất gần 1 giây.
+  const before = await drive(); await page.keyboard.down("KeyW"); await wait(500);
+  check("Đang đếm ngược thì giữ ga xe vẫn đứng yên", !(await race()).running && Math.abs((await drive()).kmh) < 0.5 && Math.hypot((await drive()).position[0] - before.position[0]) < 0.05, JSON.stringify([(await race()).running, (await drive()).kmh])); await page.keyboard.up("KeyW"); await shot("dem-nguoc");
   await running(); await page.evaluate(() => { window.__pad.buttons[7] = { pressed: true, value: 1 }; }); await wait(1800); await shot("hud-tinh-gio");
   await pad.tap(9); s = await race(); const at = (await drive()).position; await shot("tam-dung"); await wait(700); const still = await race();
   check("Start tạm dừng: đồng hồ và xe đứng hẳn", s.paused && s.screen === "pause" && still.lapTime === s.lapTime && (await drive()).position.join() === at.join(), `${s.lapTime.toFixed(2)} giây`);
@@ -133,7 +134,9 @@ async function rules() {
   await press("Escape", "ArrowDown", "Enter"); await running(); await settleFrom(3, Math.PI); await wait(300); await page.keyboard.down("KeyW"); await wait(2200); s = await race(); await shot("nguoc-chieu"); await page.keyboard.up("KeyW");
   check("Chạy ngược: có cảnh báo, không được checkpoint", s.wrongWay && count(s, "gate") === 0);
   // Leo vỉa hè bên hồ, qua khe giữa hai gốc cây (từ GĐ4 cây có va chạm nên lao bừa là đâm cây).
-  await press("Escape", "ArrowDown", "Enter"); await running(); await settleFrom(12, 0.8, 45); await page.keyboard.down("KeyW"); await wait(900); await shot("ra-khoi-duong"); const off = await race(); await wait(3600); await page.keyboard.up("KeyW");
+  await press("Escape", "ArrowDown", "Enter"); await running(); // Từ mét 0 đến 40 có rào khán giả nên phải ra tới mét 73. Dịch từng 10 m, vì trọng tài coi nhảy xa hơn là đi tắt.
+  for (const m of [3, 13, 23, 33, 43, 53, 63]) { await settleFrom(m); await wait(60); }
+  await settleFrom(73, 0.8, 45); await page.keyboard.down("KeyW"); await wait(900); await shot("ra-khoi-duong"); const off = await race(); await wait(3600); await page.keyboard.up("KeyW");
   s = await race(); check("Lao lên vỉa hè bờ hồ: cảnh báo rồi bị đưa về checkpoint", count(s, "return") >= 1 && s.events.some((e) => e.forced), `ngoài đường ${off.offRoad}, ${count(s, "cut")} lần cắt, ${count(s, "return")} lần kéo về`);
   // Đâm thẳng vào rào ở Phố Lê Thạch (mét 53, bên phải).
   await press("Escape", "ArrowDown", "Enter"); await running();
@@ -284,7 +287,7 @@ async function benchmark() {
 
 mkdirSync(OUT, { recursive: true });
 try {
-  server = await preview({ preview: { port: PORT, strictPort: true }, logLevel: "warn" });
+  server = await preview({ preview: { port: PORT, strictPort: true }, build: { outDir: process.env.DIST ?? "dist" }, logLevel: "warn" });
   ({ browser, page } = await openChrome("fullscreen", { protocolTimeout: 120000 }));
   page.on("console", (m) => { if (["error", "warn"].includes(m.type())) problems.push(`${m.type()}: ${m.text()}`); });
   page.on("pageerror", (e) => problems.push(`pageerror: ${e.message}`));
